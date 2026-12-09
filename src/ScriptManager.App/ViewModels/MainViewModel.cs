@@ -80,7 +80,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         Paths = new AppPaths();
         ManifestService = new ManifestService(Paths);
         StateStore = new StateStoreService(Paths);
-        AppState = new AppState();
+        AppState = StateStore.Load();
         Loc.SetLanguage(AppState.LanguagePreference);
         _statusBarText = Loc.Get("Common_Ready");
 
@@ -188,42 +188,33 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Loads saved state and manifests off the UI thread so the window opens immediately,
+    /// Loads manifests and icons off the UI thread so the window opens immediately,
     /// then runs shortcut app discovery, game detection, emulator scan, and update checks asynchronously.
     /// </summary>
     public Task InitializeAsync() => _initializeTask ??= InitializeCoreAsync();
 
     private async Task InitializeCoreAsync()
     {
-        var (loadedState, manifestResult) = await Task.Run(() =>
+        var manifestResult = await Task.Run(() =>
         {
             Paths.EnsureDirectoriesExist();
-            var state = StateStore.Load();
             var manifests = ManifestService.LoadAll();
             foreach (var manifest in manifests.Manifests)
             {
                 ProjectIcons.Load(manifest.IconPath);
             }
-            return (state, manifests);
+            return manifests;
         }).ConfigureAwait(false);
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (_disposed) return;
 
-            AppState.CopyFrom(loadedState);
             if (!string.IsNullOrEmpty(AppState.LastExitedAfterQueueLogicalDate))
             {
                 AppState.LastExitedAfterQueueLogicalDate = null;
                 _ = StateStore.SaveAsync(AppState);
             }
-            SettingsVm.ApplyLoadedState();
-            AboutVm.ApplyLoadedState();
-            NotificationsVm.ApplyLoadedState();
-            ChildSessionVm.ApplyLoadedState();
-            ScriptsVm.UpdateChildSessionMaxResolution(ChildSessionVm.GetEffectiveResolution());
-            EmulatorVm.ApplyLoadedState();
-            SchedulingVm.ApplyLoadedState();
             ScriptsVm.ApplyManifests(manifestResult);
 
             foreach (var script in ScriptsVm.Scripts)
