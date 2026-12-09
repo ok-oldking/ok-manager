@@ -3,6 +3,14 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.32 (2026-12-09)
+- Added MaaPetit (星布谷地).
+- Added a per-project queue timeout in minutes: a project that runs longer is stopped, marked as failed, and the queue continues with the next project (#32).
+- Child Session: no longer silently falls back to an unelevated agent when the elevated launch fails, and shows a clear hint when a project needs administrator rights (#32).
+- Faster startup: the main window now opens with the project list already shown (about 15-20% faster to a fully displayed UI), and no longer briefly shows the wrong language.
+- Moved app updates into the version card on the About page.
+- Updated Baidu and Quark download share links.
+
 ## v0.1.31 (2026-12-08)
 - Fixed a race where launching OK-Manager again could fail to bring the running window forward: the running instance now confirms it received the request.
 
