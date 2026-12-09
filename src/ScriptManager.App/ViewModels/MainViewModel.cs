@@ -55,6 +55,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private KeepAwakeHold? _preRunKeepAwake;
     private bool _isScheduleCheckActive;
     private Task? _initializeTask;
+    private Task<ManifestLoadResult>? _manifestLoadTask;
+    private bool _manifestsApplied;
     private bool _hasPromptedChildSessionRepair;
     private bool _disposed;
 
@@ -80,7 +82,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         Paths = new AppPaths();
         ManifestService = new ManifestService(Paths);
         StateStore = new StateStoreService(Paths);
-        AppState = StateStore.Load();
+        AppState = StartupPreload.TakeState(StateStore);
         Loc.SetLanguage(AppState.LanguagePreference);
         _statusBarText = Loc.Get("Common_Ready");
 
@@ -188,23 +190,52 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Loads manifests and icons off the UI thread so the window opens immediately,
+    /// Loads manifests and icons off the UI thread (usually already preloaded while Avalonia started),
     /// then runs shortcut app discovery, game detection, emulator scan, and update checks asynchronously.
     /// </summary>
     public Task InitializeAsync() => _initializeTask ??= InitializeCoreAsync();
 
-    private async Task InitializeCoreAsync()
-    {
-        var manifestResult = await Task.Run(() =>
+    private Task<ManifestLoadResult> LoadManifestsAsync() =>
+        _manifestLoadTask ??= StartupPreload.TakeManifests() ?? Task.Run(() =>
         {
-            Paths.EnsureDirectoriesExist();
             var manifests = ManifestService.LoadAll();
             foreach (var manifest in manifests.Manifests)
             {
                 ProjectIcons.Load(manifest.IconPath);
             }
             return manifests;
-        }).ConfigureAwait(false);
+        });
+
+    /// <summary>True once the project list has been filled from the manifests.</summary>
+    public bool IsProjectListLoaded => _manifestsApplied;
+
+    /// <summary>
+    /// Fills the project list right away when the manifests are already loaded, so the main window shows
+    /// it in its first frame. Call on the UI thread before the window is shown; otherwise
+    /// <see cref="InitializeAsync"/> fills it once loading finishes.
+    /// </summary>
+    public void ApplyManifestsIfLoaded()
+    {
+        var task = LoadManifestsAsync();
+        if (task.IsCompletedSuccessfully)
+            ApplyManifestsOnce(task.Result);
+    }
+
+    private void ApplyManifestsOnce(ManifestLoadResult manifestResult)
+    {
+        if (_manifestsApplied || _disposed) return;
+        _manifestsApplied = true;
+        ScriptsVm.ApplyManifests(manifestResult);
+        foreach (var script in ScriptsVm.Scripts)
+        {
+            LogsVm.EnsureScriptFilter(script.Id);
+        }
+    }
+
+    private async Task InitializeCoreAsync()
+    {
+        var manifestResult = await LoadManifestsAsync().ConfigureAwait(false);
+        StartupTrace.Mark("manifests-loaded");
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
@@ -215,12 +246,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 AppState.LastExitedAfterQueueLogicalDate = null;
                 _ = StateStore.SaveAsync(AppState);
             }
-            ScriptsVm.ApplyManifests(manifestResult);
-
-            foreach (var script in ScriptsVm.Scripts)
-            {
-                LogsVm.EnsureScriptFilter(script.Id);
-            }
+            ApplyManifestsOnce(manifestResult);
 
             _logHub.LogInfo(
                 "system",
@@ -371,6 +397,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         AppState.LastRunVersion = current;
         _ = StateStore.SaveAsync(AppState);
     }
+
+    public void LogStartupTiming(string summary) =>
+        _logHub.LogInfo("system", $"Startup timing: {summary}", Loc.Get("Common_System"));
 
     private void WireHandlers()
     {

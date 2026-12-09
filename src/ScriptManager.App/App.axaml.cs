@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using ScriptManager.App.Services;
 using ScriptManager.App.ViewModels;
 using ScriptManager.App.Views;
 using ScriptManager.Core.Localization;
@@ -26,7 +27,9 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        StartupTrace.Mark("app-init");
         AvaloniaXamlLoader.Load(this);
+        StartupTrace.Mark("app-xaml");
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -34,10 +37,16 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var mainVm = new MainViewModel();
+            StartupTrace.Mark("viewmodel");
             var mainWindow = new MainWindow
             {
                 DataContext = mainVm,
             };
+            StartupTrace.Mark("window-created");
+
+            // Usually loaded by now (see StartupPreload): the window then opens with its project list.
+            mainVm.ApplyManifestsIfLoaded();
+            StartupTrace.Mark("projects-preapplied");
 
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -98,7 +107,18 @@ public partial class App : Application
             {
                 if (initialized) return;
                 initialized = true;
-                await mainVm.InitializeAsync();
+                StartupTrace.Mark("window-opened");
+                mainWindow.RequestAnimationFrame(_ => StartupTrace.Mark("first-frame"));
+                var initTask = mainVm.InitializeAsync();
+                if (!mainVm.IsProjectListLoaded)
+                {
+                    await initTask;
+                    StartupTrace.Mark("projects-applied");
+                }
+                // The UI is fully displayed once the next frame, which includes the project list, is rendered.
+                mainWindow.RequestAnimationFrame(_ =>
+                    Dispatcher.UIThread.Post(() => CompleteStartupTrace(desktop, mainVm), DispatcherPriority.Background));
+                await initTask;
                 if (runQueue)
                 {
                     await mainVm.QueueVm.StartQueueCommand.ExecuteAsync(null);
@@ -107,6 +127,16 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Runs once the project list has been laid out and rendered: the UI is fully displayed.</summary>
+    private static void CompleteStartupTrace(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainVm)
+    {
+        var summary = StartupTrace.Complete("ui-ready");
+        if (summary is null) return;
+        mainVm.LogStartupTiming(summary);
+        if (StartupTrace.ExitWhenComplete)
+            desktop.Shutdown();
     }
 
     private void SetupTrayIcon(

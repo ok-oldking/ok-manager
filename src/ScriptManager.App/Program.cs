@@ -13,6 +13,7 @@ sealed class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        StartupTrace.Mark("main");
         if (args.Length > 0)
         {
             if (string.Equals(args[0], "--repair-child-session", StringComparison.OrdinalIgnoreCase))
@@ -97,8 +98,10 @@ sealed class Program
         }
 
         AppUpdateService.CleanupAfterUpdate(AppContext.BaseDirectory);
+        StartupPreload.Start();
 
         App.SingleInstance = singleInstance;
+        StartupTrace.Mark("avalonia-start");
         try
         {
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -116,7 +119,8 @@ sealed class Program
             .WithDeveloperTools()
 #endif
             .WithInterFont()
-            .LogToTrace();
+            .LogToTrace()
+            .AfterPlatformServicesSetup(_ => StartupPreload.OnPlatformReady());
 
     private static bool RunLaunchChildAgent(uint sessionId, string pipeName)
     {
