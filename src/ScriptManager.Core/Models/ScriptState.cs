@@ -67,6 +67,9 @@ public sealed class InstalledScriptState
     /// </summary>
     public int? QueueTimeoutMinutes { get; set; }
 
+    /// <summary>When true, check for and apply updates for this project automatically before the queue runs.</summary>
+    public bool AutoUpdateBeforeQueue { get; set; }
+
     /// <summary>Source the user chose when adding the project (null = the manifest's first source).</summary>
     public DownloadSourceType? SourceType { get; set; }
 

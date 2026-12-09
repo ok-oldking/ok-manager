@@ -380,6 +380,7 @@ public partial class ScriptsViewModel : ViewModelBase
                     if (!item.IsRefreshingQueueOptions) await SaveScriptStateAsync(item);
                     break;
                 case nameof(ScriptItemViewModel.SelectedQueueTimeoutOption):
+                case nameof(ScriptItemViewModel.AutoUpdateBeforeQueue):
                     if (!item.IsRefreshingQueueOptions) await SaveScriptStateAsync(item);
                     break;
                 case nameof(ScriptItemViewModel.HasUpdate):
@@ -786,7 +787,7 @@ public partial class ScriptsViewModel : ViewModelBase
         ? Loc.Format("Scripts_UpdateAllFmt", PendingUpdateCount)
         : Loc.Get("Scripts_CheckAllUpdates");
 
-    private void NotifyPendingUpdatesChanged()
+    public void NotifyPendingUpdatesChanged()
     {
         OnPropertyChanged(nameof(PendingUpdateCount));
         OnPropertyChanged(nameof(HasPendingUpdates));
@@ -1015,6 +1016,7 @@ public partial class ScriptsViewModel : ViewModelBase
         state.QueueTask = item.QueueTaskStateValue;
         state.QueueResize = item.QueueResizeStateValue;
         state.QueueTimeoutMinutes = item.QueueTimeoutStateValue;
+        state.AutoUpdateBeforeQueue = item.CanDownload && item.AutoUpdateBeforeQueue;
 
         await _stateStore.SaveAsync(_appState);
     }

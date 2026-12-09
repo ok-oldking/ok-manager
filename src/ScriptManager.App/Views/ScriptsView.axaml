@@ -142,6 +142,7 @@
                                         <StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                             <Button Content="{Binding InstallButtonText}"
                                                     IsVisible="{Binding ShowInstallButton}"
+                                                    Classes.accent="{Binding HasUpdate}"
                                                     Padding="10,4" FontSize="12"
                                                     Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).InstallOrUpdateCommand}"
                                                     CommandParameter="{Binding}"
@@ -351,6 +352,11 @@
                                                         </Flyout>
                                                     </Button.Flyout>
                                                 </Button>
+                                                <CheckBox Content="{Binding [Scripts_AutoUpdateBeforeQueue], Source={x:Static loc:Loc.Instance}}"
+                                                          IsVisible="{Binding CanDownload}"
+                                                          IsChecked="{Binding AutoUpdateBeforeQueue}"
+                                                          VerticalAlignment="Center"
+                                                          ToolTip.Tip="{Binding [Scripts_AutoUpdateBeforeQueueTooltip], Source={x:Static loc:Loc.Instance}}" />
                                             </WrapPanel>
                                         </Grid>
                                     </Border>

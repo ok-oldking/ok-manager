@@ -472,7 +472,8 @@ public sealed class MaaAndTargetTests : IDisposable
             ScriptId = "hybrid-app",
             PreferredSessionMode = ExecutionSessionMode.MainDesktop,
             DesktopTargetEnabled = true,
-            SelectedEmulatorInstanceKeys = ["mumu:path::0", "mumu:path::1"]
+            SelectedEmulatorInstanceKeys = ["mumu:path::0", "mumu:path::1"],
+            AutoUpdateBeforeQueue = true
         };
 
         await store.SaveAsync(state);
@@ -482,6 +483,7 @@ public sealed class MaaAndTargetTests : IDisposable
         Assert.Equal(ExecutionSessionMode.MainDesktop, saved!.PreferredSessionMode);
         Assert.True(saved.DesktopTargetEnabled);
         Assert.Equal(["mumu:path::0", "mumu:path::1"], saved.SelectedEmulatorInstanceKeys);
+        Assert.True(saved.AutoUpdateBeforeQueue);
     }
 
     [Fact]

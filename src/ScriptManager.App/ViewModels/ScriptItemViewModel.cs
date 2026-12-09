@@ -148,6 +148,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         var initialTimeout = QueueTimeout.Resolve(state?.QueueTimeoutMinutes);
         _queueTimeoutOptions = BuildQueueTimeoutOptions();
         _selectedQueueTimeoutOption = _queueTimeoutOptions.First(o => o.Minutes == initialTimeout);
+        _autoUpdateBeforeQueue = CanDownload && (state?.AutoUpdateBeforeQueue ?? false);
         _lastReportPath = state?.LastReportPath is { } report && File.Exists(report) ? report : null;
 
         GameResolution? savedResize = null;
@@ -803,6 +804,10 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     /// <summary>The active timeout in minutes for queue runs; null = no limit.</summary>
     public int? QueueTimeoutMinutes => QueueTimeout.ToActiveMinutes(_selectedQueueTimeoutOption.Minutes);
+
+    /// <summary>When true, check and install updates for this project automatically before the queue runs.</summary>
+    [ObservableProperty]
+    private bool _autoUpdateBeforeQueue;
 
 
     [ObservableProperty]

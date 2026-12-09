@@ -533,7 +533,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         };
     }
 
-    private async Task CheckUpdateAsync(ScriptItemViewModel item)
+    private Task CheckUpdateAsync(ScriptItemViewModel item) => CheckUpdateAsync(item, CancellationToken.None);
+
+    private async Task CheckUpdateAsync(ScriptItemViewModel item, CancellationToken ct)
     {
         // A custom script is the user's own file: there is nothing to check.
         if (item.IsCustom) return;
@@ -554,7 +556,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 await ScriptsVm.SaveScriptStateAsync(item);
             }
 
-            var release = await _releaseService.CheckLatestReleaseAsync(item.Manifest);
+            var release = await _releaseService.CheckLatestReleaseAsync(item.Manifest, ct);
             item.LatestRelease = release;
             item.RefreshInstallStatus();
             item.RunState = ScriptRunState.Idle;
@@ -563,6 +565,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 : Loc.Format("Main_UpToDateVersion", release.TagName);
             _logHub.LogInfo(item.Id, $"检测到最新版本: {release.TagName} -> {release.AssetName}", "更新检查");
             StatusBarText = $"{item.Name}: {item.StatusMessage}";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            item.RunState = ScriptRunState.Idle;
+            item.StatusMessage = Loc.Get("Common_Ready");
         }
         catch (Exception ex)
         {
@@ -585,10 +592,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task<InstallResult> InstallOrUpdateAsync(ScriptItemViewModel item)
     {
         using var cts = new CancellationTokenSource();
-        var ct = cts.Token;
         var dialog = new InstallDialogViewModel(item.Name, cts);
         var dialogClosed = ShowInstallDialogHandler?.Invoke(dialog) ?? Task.CompletedTask;
+        return await InstallOrUpdateCoreAsync(item, dialog, dialogClosed, cts.Token);
+    }
 
+    private async Task<InstallResult> InstallOrUpdateCoreAsync(
+        ScriptItemViewModel item,
+        InstallDialogViewModel? dialog,
+        Task dialogClosed,
+        CancellationToken ct)
+    {
         item.RunState = ScriptRunState.Installing;
         item.ProgressPercent = 0;
         item.StatusMessage = Loc.Get("Install_FetchingVersion");
@@ -602,7 +616,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 item.StatusMessage = string.IsNullOrWhiteSpace(report.Detail)
                     ? $"{report.Stage} ({report.Percentage:F0}%)"
                     : $"{report.Stage}: {report.Detail}";
-                dialog.Report(report);
+                dialog?.Report(report);
             });
 
             string installedVersion;
@@ -613,12 +627,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 var checkout = item.InstallDirectory;
                 if (item.IsInstalled && item.HasUpdate && item.LatestRelease is { } target)
                 {
-                    dialog.SetStage(Loc.Format("Main_UpdatingTo", target.TagName));
+                    dialog?.SetStage(Loc.Format("Main_UpdatingTo", target.TagName));
                     await _gitCheckoutService.UpdateAsync(item.Manifest, target, progress, ct);
                 }
                 else
                 {
-                    dialog.SetStage(Loc.Get("Main_InstallingDeps"));
+                    dialog?.SetStage(Loc.Get("Main_InstallingDeps"));
                     await _gitCheckoutService.SyncDependenciesAsync(item.Manifest, progress, ct);
                 }
                 installedVersion = await _gitCheckoutService.GetCurrentVersionAsync(checkout, ct);
@@ -630,7 +644,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     ? known
                     : await _pyAppifyService.CheckLatestAsync(item.Manifest, pyApp, ct);
                 item.LatestRelease = release;
-                dialog.SetStage(Loc.Format("Main_IncrementalUpdatingTo", release.TagName));
+                dialog?.SetStage(Loc.Format("Main_IncrementalUpdatingTo", release.TagName));
                 await _pyAppifyService.UpdateAsync(item.Manifest, pyApp, release.TagName, progress, ct);
                 installedVersion = release.TagName;
             }
@@ -654,7 +668,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
 
                 var installManifest = _releaseService.CreateInstallManifest(item.Manifest, toInstall);
-                dialog.SetStage(Loc.Format("Main_PreparingDownload", toInstall.TagName));
+                dialog?.SetStage(Loc.Format("Main_PreparingDownload", toInstall.TagName));
                 try
                 {
                     await _installerService.InstallAsync(installManifest, toInstall, progress, ct);
@@ -678,7 +692,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             item.StatusMessage = Loc.Format("Main_InstalledVersion", installedVersion);
             StatusBarText = Loc.Format("Main_ProjectReady", item.Name, installedVersion);
 
-            dialog.RequestClose();
+            dialog?.RequestClose();
             await dialogClosed;
             return InstallResult.Success;
         }
@@ -691,7 +705,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _logHub.LogInfo(item.Id, "用户取消了下载安装。", "安装器");
             StatusBarText = Loc.Format("Main_InstallCancelledStatus", item.Name);
 
-            dialog.RequestClose();
+            dialog?.RequestClose();
             await dialogClosed;
             return InstallResult.WasCancelled;
         }
@@ -702,10 +716,54 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _logHub.LogError(item.Id, $"安装失败: {ex.Message}", "安装器");
             StatusBarText = Loc.Format("Main_InstallFailedStatus", item.Name);
 
-            // Keep the window open showing the error until the user closes it.
-            dialog.Fail(ex.Message);
+            // Keep the window open showing the error until the user closes it (interactive runs only).
+            dialog?.Fail(ex.Message);
             await dialogClosed;
             return InstallResult.Failed(ex.Message);
+        }
+    }
+
+    private async Task RunPreQueueAutoUpdatesAsync(IReadOnlyList<ScriptItemViewModel> initialQueued, CancellationToken ct)
+    {
+        var targets = initialQueued
+            .Where(s => s.CanDownload && s.AutoUpdateBeforeQueue && !s.IsRunning && !s.IsBusy)
+            .ToList();
+        if (targets.Count == 0)
+            return;
+
+        try
+        {
+            foreach (var script in targets)
+            {
+                if (ct.IsCancellationRequested)
+                    break;
+
+                QueueVm.QueueStatusText = Loc.Format("Main_QueueCheckingUpdate", script.Name);
+                await CheckUpdateAsync(script, ct);
+                if (ct.IsCancellationRequested)
+                    break;
+
+                if (script.HasUpdate)
+                {
+                    QueueVm.QueueStatusText = Loc.Format("Main_QueueUpdating", script.Name);
+                    var result = await InstallOrUpdateCoreAsync(script, dialog: null, Task.CompletedTask, ct);
+                    if (!result.Succeeded && !result.Cancelled)
+                    {
+                        _logHub.LogWarning(script.Id, $"队列前自动更新失败（{result.Error}），继续使用当前版本运行。", "队列");
+                        if (script.IsInstalled)
+                            script.RunState = ScriptRunState.Idle;
+                    }
+                }
+                else if (script.RunState == ScriptRunState.Error && script.IsInstalled)
+                {
+                    // Check failed (e.g. network hiccup): still run the installed version in the queue.
+                    script.RunState = ScriptRunState.Idle;
+                }
+            }
+        }
+        finally
+        {
+            ScriptsVm.NotifyPendingUpdatesChanged();
         }
     }
 
@@ -838,6 +896,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
+            await RunPreQueueAutoUpdatesAsync(initialQueued, ct);
             QueueVm.QueueStatusText = Loc.Format("Main_QueueRunningCount", initialQueued.Count);
 
             while (true)
