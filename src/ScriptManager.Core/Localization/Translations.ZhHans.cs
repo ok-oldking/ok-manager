@@ -233,9 +233,10 @@ internal static partial class Translations
         ["Queue_Title"] = "执行队列",
         ["Scripts_RunAlone"] = "打开",
         ["Scripts_RunAloneTip"] = "仅打开{0}，不执行任务",
-        ["Scripts_QueueTimeoutWatermark"] = "超时(分钟)",
-        ["Scripts_QueueTimeoutTooltip"] = "队列运行超时分钟数（1–10080）；留空表示不限时。超时后终止该项目并继续队列。",
-        ["Scripts_QueueTimeoutInvalid"] = "请输入 1–10080 的整数分钟，或留空表示不限时。",
+        ["Scripts_QueueTimeoutTooltip"] = "队列运行超时时间。超时后终止该项目并继续队列。",
+        ["Scripts_QueueTimeoutNoLimit"] = "不限时",
+        ["Scripts_QueueTimeoutMinutes"] = "超时 {0} 分钟",
+        ["Scripts_QueueTimeoutHours"] = "超时 {0} 小时",
         ["Scripts_More"] = "更多",
         ["Scripts_OpenHomepage"] = "在 GitHub 上打开项目主页",
         ["Queue_StopBtn"] = "停止队列",

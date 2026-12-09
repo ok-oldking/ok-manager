@@ -233,9 +233,10 @@ internal static partial class Translations
         ["Queue_Title"] = "Run Queue",
         ["Scripts_RunAlone"] = "Open",
         ["Scripts_RunAloneTip"] = "Open {0} only, without running tasks",
-        ["Scripts_QueueTimeoutWatermark"] = "Timeout (min)",
-        ["Scripts_QueueTimeoutTooltip"] = "Queue run timeout in minutes (1-10080); leave empty for no limit. On timeout the project is terminated and the queue continues.",
-        ["Scripts_QueueTimeoutInvalid"] = "Enter whole minutes between 1 and 10080, or leave empty for no limit.",
+        ["Scripts_QueueTimeoutTooltip"] = "Queue run timeout. On timeout the project is terminated and the queue continues.",
+        ["Scripts_QueueTimeoutNoLimit"] = "No timeout",
+        ["Scripts_QueueTimeoutMinutes"] = "Timeout: {0} min",
+        ["Scripts_QueueTimeoutHours"] = "Timeout: {0} hr",
         ["Scripts_More"] = "More",
         ["Scripts_OpenHomepage"] = "Open the project page on GitHub",
         ["Queue_StopBtn"] = "Stop Queue",

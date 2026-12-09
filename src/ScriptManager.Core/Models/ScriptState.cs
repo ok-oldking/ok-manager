@@ -62,8 +62,8 @@ public sealed class InstalledScriptState
     public string? QueueResize { get; set; }
 
     /// <summary>
-    /// Queue run timeout in minutes for this project; null = no limit. When exceeded the script's
-    /// process tree is terminated and the queue moves on to the next project.
+    /// Queue run timeout preset in minutes for this project: null = default (60 min), 0 = no limit.
+    /// When exceeded the script's process tree is terminated and the queue moves on to the next project.
     /// </summary>
     public int? QueueTimeoutMinutes { get; set; }
 

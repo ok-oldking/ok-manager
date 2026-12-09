@@ -379,8 +379,8 @@ public partial class ScriptsViewModel : ViewModelBase
                 case nameof(ScriptItemViewModel.SelectedResolutionOption):
                     if (!item.IsRefreshingQueueOptions) await SaveScriptStateAsync(item);
                     break;
-                case nameof(ScriptItemViewModel.QueueTimeoutInput):
-                    if (!item.IsRefreshingQueueOptions && !item.IsQueueTimeoutInvalid) await SaveScriptStateAsync(item);
+                case nameof(ScriptItemViewModel.SelectedQueueTimeoutOption):
+                    if (!item.IsRefreshingQueueOptions) await SaveScriptStateAsync(item);
                     break;
                 case nameof(ScriptItemViewModel.HasUpdate):
                     NotifyPendingUpdatesChanged();

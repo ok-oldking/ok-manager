@@ -5,45 +5,43 @@ namespace ScriptManager.Tests;
 
 public sealed class QueueTimeoutTests
 {
-    [Theory]
-    [InlineData(null, true, null)]
-    [InlineData("", true, null)]
-    [InlineData("   ", true, null)]
-    [InlineData("30", true, 30)]
-    [InlineData(" 90 ", true, 90)]
-    [InlineData("1", true, 1)]
-    [InlineData("10080", true, 10080)]
-    public void TryParseMinutes_AcceptsEmptyAndPositiveIntegers(string? input, bool ok, int? expected)
-    {
-        var result = QueueTimeout.TryParseMinutes(input, out var minutes, out var error);
-        Assert.Equal(ok, result);
-        Assert.Equal(expected, minutes);
-        Assert.Null(error);
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("-5")]
-    [InlineData("10081")]
-    [InlineData("abc")]
-    [InlineData("1.5")]
-    public void TryParseMinutes_RejectsInvalidInput(string input)
-    {
-        var result = QueueTimeout.TryParseMinutes(input, out var minutes, out var error);
-        Assert.False(result);
-        Assert.Null(minutes);
-        Assert.NotNull(error);
-    }
-
     [Fact]
-    public void IsValid_MatchesParseRules()
+    public void Defaults_ToOneHour_AndPresetsIncludeDefaultAndNoLimit()
     {
-        Assert.True(QueueTimeout.IsValid(null));
-        Assert.True(QueueTimeout.IsValid(1));
-        Assert.True(QueueTimeout.IsValid(QueueTimeout.MaxMinutes));
-        Assert.False(QueueTimeout.IsValid(0));
-        Assert.False(QueueTimeout.IsValid(-1));
-        Assert.False(QueueTimeout.IsValid(QueueTimeout.MaxMinutes + 1));
+        Assert.Equal(60, QueueTimeout.DefaultMinutes);
+        Assert.Contains(QueueTimeout.DefaultMinutes, QueueTimeout.Presets);
+        Assert.Contains(QueueTimeout.NoLimit, QueueTimeout.Presets);
+    }
+
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData(0, 0)]
+    [InlineData(15, 15)]
+    [InlineData(30, 30)]
+    [InlineData(45, 45)]
+    [InlineData(60, 60)]
+    [InlineData(90, 90)]
+    [InlineData(120, 120)]
+    [InlineData(180, 180)]
+    [InlineData(240, 240)]
+    [InlineData(360, 360)]
+    [InlineData(-5, 60)]
+    [InlineData(25, 60)]
+    [InlineData(9999, 60)]
+    public void Resolve_ReturnsPresetOrDefaultsToOneHour(int? stored, int expected)
+    {
+        Assert.Equal(expected, QueueTimeout.Resolve(stored));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(-1, null)]
+    [InlineData(15, 15)]
+    [InlineData(60, 60)]
+    [InlineData(360, 360)]
+    public void ToActiveMinutes_MapsNoLimitToNull(int preset, int? expected)
+    {
+        Assert.Equal(expected, QueueTimeout.ToActiveMinutes(preset));
     }
 
     [Fact]

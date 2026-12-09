@@ -1,38 +1,22 @@
-using System.Globalization;
-
 namespace ScriptManager.Core.Models;
 
 /// <summary>
-/// Parses the user-entered queue timeout (minutes). Only valid values are accepted: null/empty
-/// input means "no limit"; otherwise a positive integer up to one week is required.
+/// Preset per-project queue run timeouts (in minutes). <see cref="NoLimit"/> (0) disables the
+/// timeout; unset or unknown values default to <see cref="DefaultMinutes"/> (1 hour).
 /// </summary>
 public static class QueueTimeout
 {
-    public const int MaxMinutes = 10080;
+    public const int NoLimit = 0;
+    public const int DefaultMinutes = 60;
 
-    /// <returns>True when <paramref name="minutes"/> is usable (null = no limit).</returns>
-    public static bool IsValid(int? minutes) => minutes is null || (minutes > 0 && minutes <= MaxMinutes);
+    /// <summary>Selectable preset values in minutes; <see cref="NoLimit"/> disables the timeout.</summary>
+    public static readonly int[] Presets = [15, 30, 45, 60, 90, 120, 180, 240, 360, NoLimit];
 
-    public static bool TryParseMinutes(string? input, out int? minutes, out string? error)
-    {
-        minutes = null;
-        error = null;
-        if (string.IsNullOrWhiteSpace(input))
-            return true;
+    /// <summary>Resolves a stored value to a valid preset, defaulting to <see cref="DefaultMinutes"/>.</summary>
+    public static int Resolve(int? minutes) =>
+        minutes is { } m && Array.IndexOf(Presets, m) >= 0 ? m : DefaultMinutes;
 
-        if (!int.TryParse(input.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-        {
-            error = "请输入整数分钟数，或留空表示不限时。";
-            return false;
-        }
-
-        if (value <= 0 || value > MaxMinutes)
-        {
-            error = $"超时必须是 1 到 {MaxMinutes} 之间的分钟数，或留空表示不限时。";
-            return false;
-        }
-
-        minutes = value;
-        return true;
-    }
+    /// <summary>Converts a preset value to an active timeout in minutes, or null when unlimited.</summary>
+    public static int? ToActiveMinutes(int presetMinutes) =>
+        presetMinutes > 0 ? presetMinutes : null;
 }
