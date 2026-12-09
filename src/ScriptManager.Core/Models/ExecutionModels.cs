@@ -34,21 +34,26 @@ public enum ExecutionTargetKind
 public sealed record ExecutionTarget(
     ExecutionTargetKind Kind,
     ExecutionSessionMode SessionMode,
-    EmulatorInstanceInfo? EmulatorInstance = null)
+    EmulatorInstanceInfo? EmulatorInstance = null,
+    bool IsPcClient = false)
 {
-    public static ExecutionTarget Desktop(ExecutionSessionMode mode)
-        => new(ExecutionTargetKind.Desktop, mode, null);
+    public static ExecutionTarget Desktop(ExecutionSessionMode mode, bool isPcClient = false)
+        => new(ExecutionTargetKind.Desktop, mode, null, isPcClient);
 
     public static ExecutionTarget Emulator(EmulatorInstanceInfo instance)
         => new(ExecutionTargetKind.Emulator, ExecutionSessionMode.MainDesktop, instance);
 
+    private string DesktopLabel => IsPcClient
+        ? (SessionMode == ExecutionSessionMode.ChildSession ? Loc.Get("Scripts_PcClientChildSession") : Loc.Get("Scripts_PcClientMainDesktop"))
+        : (SessionMode == ExecutionSessionMode.ChildSession ? Loc.Get("Common_ChildSession") : Loc.Get("Common_MainDesktop"));
+
     public string DisplayName => Kind == ExecutionTargetKind.Emulator && EmulatorInstance is not null
         ? $"{EmulatorInstance.BrandName} #{EmulatorInstance.Index}（{EmulatorInstance.Name}）"
-        : SessionMode == ExecutionSessionMode.ChildSession ? Loc.Get("Common_ChildSession") : Loc.Get("Common_MainDesktop");
+        : DesktopLabel;
 
     public string ShortDisplayName => Kind == ExecutionTargetKind.Emulator && EmulatorInstance is not null
         ? $"{EmulatorInstance.BrandName} #{EmulatorInstance.Index}"
-        : SessionMode == ExecutionSessionMode.ChildSession ? Loc.Get("Common_ChildSession") : Loc.Get("Common_MainDesktop");
+        : DesktopLabel;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

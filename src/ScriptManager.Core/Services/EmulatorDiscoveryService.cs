@@ -118,13 +118,15 @@ public sealed partial class EmulatorDiscoveryService
     private static Dictionary<EmulatorType, List<string>> CollectUninstallPathsByType()
     {
         var acc = new Dictionary<EmulatorType, List<string>>();
+        var hives = new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser };
         var views = new[] { RegistryView.Registry64, RegistryView.Registry32 };
 
+        foreach (var hive in hives)
         foreach (var view in views)
         {
             try
             {
-                using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
                 using var uninstallKey = baseKey.OpenSubKey(UninstallSubKeyPath);
                 if (uninstallKey is null) continue;
 

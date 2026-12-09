@@ -457,7 +457,7 @@ public partial class ScriptItemViewModel : ViewModelBase
             var emulators = targets.Where(t => t.Kind == ExecutionTargetKind.Emulator).ToList();
 
             if (hasDesktop && emulators.Count == 0)
-                return FormatSessionMode(SelectedSessionMode);
+                return FormatDesktopTargetLabel(SelectedSessionMode, SupportsEmulator);
 
             if (!hasDesktop && emulators.Count == 1)
                 return emulators[0].ShortDisplayName;
@@ -465,7 +465,7 @@ public partial class ScriptItemViewModel : ViewModelBase
             if (!hasDesktop)
                 return Loc.Format("Scripts_TargetEmulatorsCount", emulators.Count);
 
-            return Loc.Format("Scripts_TargetDesktopAndEmulators", FormatSessionMode(SelectedSessionMode), emulators.Count);
+            return Loc.Format("Scripts_TargetDesktopAndEmulators", FormatDesktopTargetLabel(SelectedSessionMode, SupportsEmulator), emulators.Count);
         }
     }
 
@@ -486,7 +486,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         var list = new List<ExecutionTarget>();
         if (DesktopTargetEnabled)
         {
-            list.Add(ExecutionTarget.Desktop(SelectedSessionMode));
+            list.Add(ExecutionTarget.Desktop(SelectedSessionMode, isPcClient: SupportsEmulator));
         }
 
         if (SupportsEmulator)
@@ -919,4 +919,8 @@ public partial class ScriptItemViewModel : ViewModelBase
         ExecutionSessionMode.ChildSession => Loc.Get("Common_ChildSession"),
         _ => Loc.Get("Common_MainDesktop")
     };
+
+    public static string FormatDesktopTargetLabel(ExecutionSessionMode mode, bool isPcClient) => isPcClient
+        ? (mode == ExecutionSessionMode.ChildSession ? Loc.Get("Scripts_PcClientChildSession") : Loc.Get("Scripts_PcClientMainDesktop"))
+        : FormatSessionMode(mode);
 }

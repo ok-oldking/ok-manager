@@ -83,7 +83,9 @@ internal static partial class Translations
         ["Scripts_QueueTaskTooltip"] = "队列中执行的任务",
         ["Scripts_ResolutionTooltip"] = "执行任务前调整游戏分辨率",
         ["Scripts_SessionModeTooltip"] = "选择运行会话模式",
-        ["Scripts_DesktopSessionSingle"] = "PC 桌面会话（单选）",
+        ["Scripts_DesktopSessionSingle"] = "游戏 PC 端（非模拟器，单选）",
+        ["Scripts_PcClientMainDesktop"] = "PC 端 · 主桌面",
+        ["Scripts_PcClientChildSession"] = "PC 端 · 子会话",
         ["Scripts_EmulatorInstancesMulti"] = "模拟器实例（可多选，按顺序执行）",
         ["Scripts_NoEmulatorOptionsHint"] = "未检测到模拟器实例，请在「模拟器」页或点击刷新扫描。",
         ["Scripts_RunReport"] = "运行报告",

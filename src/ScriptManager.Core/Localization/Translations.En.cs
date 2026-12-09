@@ -83,7 +83,9 @@ internal static partial class Translations
         ["Scripts_QueueTaskTooltip"] = "Task to run in queue",
         ["Scripts_ResolutionTooltip"] = "Resize game window before running the task",
         ["Scripts_SessionModeTooltip"] = "Select execution session mode",
-        ["Scripts_DesktopSessionSingle"] = "PC Desktop Session (single choice)",
+        ["Scripts_DesktopSessionSingle"] = "PC Client (not emulator, single choice)",
+        ["Scripts_PcClientMainDesktop"] = "PC Client · Main Desktop",
+        ["Scripts_PcClientChildSession"] = "PC Client · Child Session",
         ["Scripts_EmulatorInstancesMulti"] = "Emulator Instances (multi-select, run in order)",
         ["Scripts_NoEmulatorOptionsHint"] = "No emulator instances detected. Open Emulators or click Refresh to scan.",
         ["Scripts_RunReport"] = "Run Report",

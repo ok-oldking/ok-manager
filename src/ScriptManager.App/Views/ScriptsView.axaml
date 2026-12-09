@@ -283,21 +283,6 @@
                                                     <Button.Flyout>
                                                         <Flyout Placement="BottomEdgeAlignedRight">
                                                             <StackPanel Spacing="10" MinWidth="250" MaxWidth="340">
-                                                                <!-- PC 桌面会话（仅混合型项目显示，单选） -->
-                                                                <StackPanel Spacing="4" IsVisible="{Binding SupportsDesktop}">
-                                                                    <TextBlock Text="{Binding [Scripts_DesktopSessionSingle], Source={x:Static loc:Loc.Instance}}"
-                                                                               Classes="muted"
-                                                                               FontSize="12" />
-                                                                    <CheckBox Content="{Binding [Common_MainDesktop], Source={x:Static loc:Loc.Instance}}"
-                                                                              IsChecked="{Binding IsMainDesktopSelected}" />
-                                                                    <CheckBox Content="{Binding [Common_ChildSession], Source={x:Static loc:Loc.Instance}}"
-                                                                              IsVisible="{Binding SupportsChildSession}"
-                                                                              IsChecked="{Binding IsChildSessionSelected}" />
-                                                                    <Border Height="1"
-                                                                            Background="{DynamicResource CardStrokeColorDefaultBrush}"
-                                                                            Margin="0,6,0,2" />
-                                                                </StackPanel>
-
                                                                 <!-- 模拟器实例（可多选，按顺序执行） -->
                                                                 <StackPanel Spacing="6">
                                                                     <Grid ColumnDefinitions="*,Auto">
@@ -336,6 +321,21 @@
                                                                             </ItemsControl.ItemTemplate>
                                                                         </ItemsControl>
                                                                     </ScrollViewer>
+                                                                </StackPanel>
+
+                                                                <!-- 游戏 PC 端（仅混合型项目显示，非模拟器，单选） -->
+                                                                <StackPanel Spacing="4" IsVisible="{Binding SupportsDesktop}">
+                                                                    <Border Height="1"
+                                                                            Background="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                                            Margin="0,2,0,6" />
+                                                                    <TextBlock Text="{Binding [Scripts_DesktopSessionSingle], Source={x:Static loc:Loc.Instance}}"
+                                                                               Classes="muted"
+                                                                               FontSize="12" />
+                                                                    <CheckBox Content="{Binding [Scripts_PcClientMainDesktop], Source={x:Static loc:Loc.Instance}}"
+                                                                              IsChecked="{Binding IsMainDesktopSelected}" />
+                                                                    <CheckBox Content="{Binding [Scripts_PcClientChildSession], Source={x:Static loc:Loc.Instance}}"
+                                                                              IsVisible="{Binding SupportsChildSession}"
+                                                                              IsChecked="{Binding IsChildSessionSelected}" />
                                                                 </StackPanel>
 
                                                                 <!-- 顺序预览 -->

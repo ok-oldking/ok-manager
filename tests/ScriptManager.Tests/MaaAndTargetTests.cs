@@ -483,4 +483,18 @@ public sealed class MaaAndTargetTests : IDisposable
         Assert.True(saved.DesktopTargetEnabled);
         Assert.Equal(["mumu:path::0", "mumu:path::1"], saved.SelectedEmulatorInstanceKeys);
     }
+
+    [Fact]
+    public void ExecutionTarget_PcClientDesktopTargetHasDistinctPcClientLabel()
+    {
+        var desktopMain = ExecutionTarget.Desktop(ExecutionSessionMode.MainDesktop);
+        var desktopChild = ExecutionTarget.Desktop(ExecutionSessionMode.ChildSession);
+        var pcMain = ExecutionTarget.Desktop(ExecutionSessionMode.MainDesktop, isPcClient: true);
+        var pcChild = ExecutionTarget.Desktop(ExecutionSessionMode.ChildSession, isPcClient: true);
+
+        Assert.NotEqual(desktopMain.ShortDisplayName, pcMain.ShortDisplayName);
+        Assert.NotEqual(desktopChild.ShortDisplayName, pcChild.ShortDisplayName);
+        Assert.Contains("PC", pcMain.DisplayName, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("PC", pcChild.DisplayName, StringComparison.OrdinalIgnoreCase);
+    }
 }

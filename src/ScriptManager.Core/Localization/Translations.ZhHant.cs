@@ -83,7 +83,9 @@ internal static partial class Translations
         ["Scripts_QueueTaskTooltip"] = "佇列中執行的任務",
         ["Scripts_ResolutionTooltip"] = "執行任務前調整遊戲解析度",
         ["Scripts_SessionModeTooltip"] = "選擇執行工作階段模式",
-        ["Scripts_DesktopSessionSingle"] = "PC 桌面工作階段（單選）",
+        ["Scripts_DesktopSessionSingle"] = "遊戲 PC 端（非模擬器，單選）",
+        ["Scripts_PcClientMainDesktop"] = "PC 端 · 主桌面",
+        ["Scripts_PcClientChildSession"] = "PC 端 · 子工作階段",
         ["Scripts_EmulatorInstancesMulti"] = "模擬器執行個體（可多選，依序執行）",
         ["Scripts_NoEmulatorOptionsHint"] = "未偵測到模擬器執行個體，請在「模擬器」頁面或點擊重新整理掃描。",
         ["Scripts_RunReport"] = "執行報告",
