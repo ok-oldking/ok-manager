@@ -3,6 +3,11 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.33 (2026-12-09)
+- OK-WW installs and updates from its new full zip package (MirrorChyan and GitHub) instead of the 7z.
+- Mirror酱 incremental updates now apply to the right folder for packages with a top-level folder; before, the changed files landed in a subfolder and the project stayed on the old version.
+- Downloaded packages are opened by their content instead of their file name, so a zip saved under another extension installs correctly.
+
 ## v0.1.32 (2026-12-09)
 - Added MaaPetit (星布谷地).
 - Added a per-project queue timeout in minutes: a project that runs longer is stopped, marked as failed, and the queue continues with the next project (#32).
