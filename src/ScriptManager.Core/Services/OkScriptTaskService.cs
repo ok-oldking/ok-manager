@@ -124,6 +124,58 @@ public static partial class OkScriptTaskService
         }
     }
 
+    /// <summary>True when a one-time task is a launcher-only helper that should not appear in the queue task picker.</summary>
+    public static bool IsHiddenQueueTaskName(string? className) =>
+        string.Equals(className, "LauncherTask", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Filters out helper tasks (such as <c>LauncherTask</c>, which only starts the game and exits)
+    /// while preserving every remaining task's original 1-based <see cref="OkScriptTask.Index"/> for <c>-t</c>.
+    /// </summary>
+    public static IReadOnlyList<OkScriptTask> FilterQueueTasks(IReadOnlyList<OkScriptTask> tasks) =>
+        tasks.Where(t => !IsHiddenQueueTaskName(t.ClassName)).ToList();
+
+    /// <summary>
+    /// Picks the default queue task from <paramref name="tasks"/>:
+    /// 1. <paramref name="preferredTaskName"/> (e.g. user's last choice);
+    /// 2. Task class name referenced by <c>-t &lt;ClassName&gt;</c> in <paramref name="queueArguments"/>;
+    /// 3. First available task.
+    /// </summary>
+    public static OkScriptTask? SelectDefaultTask(
+        IReadOnlyList<OkScriptTask> tasks,
+        string? preferredTaskName = null,
+        string? queueArguments = null)
+    {
+        if (tasks.Count == 0)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(preferredTaskName))
+        {
+            var preferred = tasks.FirstOrDefault(t =>
+                string.Equals(t.ClassName, preferredTaskName, StringComparison.OrdinalIgnoreCase));
+            if (preferred is not null)
+                return preferred;
+        }
+
+        if (TryExtractTaskNameFromArguments(queueArguments) is { } manifestTaskName)
+        {
+            var byManifest = tasks.FirstOrDefault(t =>
+                string.Equals(t.ClassName, manifestTaskName, StringComparison.OrdinalIgnoreCase));
+            if (byManifest is not null)
+                return byManifest;
+        }
+
+        return tasks[0];
+    }
+
+    private static string? TryExtractTaskNameFromArguments(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments))
+            return null;
+        var match = TaskArgumentPattern().Match(arguments);
+        return match.Success ? match.Groups["task"].Value : null;
+    }
+
     /// <summary>One-time tasks of the project in <paramref name="installDirectory"/>; empty when it is not an ok-script project.</summary>
     public static IReadOnlyList<OkScriptTask> LoadTasks(string installDirectory)
     {
@@ -234,4 +286,7 @@ public static partial class OkScriptTaskService
 
     [GeneratedRegex(@"[\[(]\s*[""'](?<module>[^""']+)[""']\s*,\s*[""'](?<cls>[^""']+)[""']")]
     private static partial Regex TaskEntry();
+
+    [GeneratedRegex(@"(?:^|\s)-t\s+(?<task>[A-Za-z_][A-Za-z0-9_]*)")]
+    private static partial Regex TaskArgumentPattern();
 }

@@ -127,4 +127,27 @@ public sealed class OkScriptTaskTests : IDisposable
         Assert.Null(GameResolution.ClampToMax(new GameResolution(1920, 1080), new GameResolution(800, 600)));
         Assert.Equal(new GameResolution(3840, 2160), GameResolution.ClampToMax(new GameResolution(3840, 2160), null));
     }
+
+    [Fact]
+    public void FilterQueueTasks_HidesLauncherTaskAndPreservesOriginalOneBasedIndices()
+    {
+        var raw = OkScriptTaskService.ParseOnetimeTasks(Config);
+        var filtered = OkScriptTaskService.FilterQueueTasks(raw);
+
+        Assert.Equal(new[] { "DailyTask", "FishingTask", "DiagnosisTask" }, filtered.Select(t => t.ClassName));
+        Assert.Equal(new[] { 2, 3, 4 }, filtered.Select(t => t.Index));
+        Assert.True(OkScriptTaskService.IsHiddenQueueTaskName("LauncherTask"));
+        Assert.False(OkScriptTaskService.IsHiddenQueueTaskName("DailyTask"));
+    }
+
+    [Fact]
+    public void SelectDefaultTask_PrefersSavedThenQueueArgumentsThenFirstTask()
+    {
+        var tasks = OkScriptTaskService.FilterQueueTasks(OkScriptTaskService.ParseOnetimeTasks(Config));
+
+        Assert.Equal("FishingTask", OkScriptTaskService.SelectDefaultTask(tasks, preferredTaskName: "FishingTask", queueArguments: "-t DiagnosisTask -e")?.ClassName);
+        Assert.Equal("DiagnosisTask", OkScriptTaskService.SelectDefaultTask(tasks, preferredTaskName: null, queueArguments: "-t DiagnosisTask -e --auto-start true")?.ClassName);
+        Assert.Equal("DailyTask", OkScriptTaskService.SelectDefaultTask(tasks, preferredTaskName: null, queueArguments: null)?.ClassName);
+        Assert.Null(OkScriptTaskService.SelectDefaultTask(Array.Empty<OkScriptTask>()));
+    }
 }

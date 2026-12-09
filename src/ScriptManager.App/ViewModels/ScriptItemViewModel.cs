@@ -241,9 +241,7 @@ public partial class ScriptItemViewModel : ViewModelBase
             {
                 var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.ClassName)).ToList();
                 QueueTaskOptions = options;
-                SelectedQueueTaskOption = _savedQueueTask is null
-                    ? QueueTaskOption.CreateNotQueued()
-                    : options.FirstOrDefault(o => o.StateValue == _savedQueueTask) ?? QueueTaskOption.CreateNotQueued();
+                SelectedQueueTaskOption = ResolveSavedQueueTaskOption(options);
             }
             else
             {
@@ -751,10 +749,13 @@ public partial class ScriptItemViewModel : ViewModelBase
             {
                 if (HasOneTimeTasks)
                 {
-                    var target = QueueTaskOptions.FirstOrDefault(o =>
-                                     !string.IsNullOrEmpty(_lastSelectedTaskName) &&
-                                     string.Equals(o.Task?.ClassName, _lastSelectedTaskName, StringComparison.OrdinalIgnoreCase))
-                                 ?? QueueTaskOptions.FirstOrDefault();
+                    var defaultTask = OkScriptTaskService.SelectDefaultTask(
+                        OneTimeTasks,
+                        preferredTaskName: _lastSelectedTaskName,
+                        queueArguments: Manifest.QueueArguments);
+                    var target = defaultTask is null
+                        ? QueueTaskOptions.FirstOrDefault()
+                        : QueueTaskOptions.FirstOrDefault(o => o.Task == defaultTask) ?? QueueTaskOptions.FirstOrDefault();
                     if (target is not null)
                         SelectedQueueTaskOption = target;
                 }
@@ -874,9 +875,35 @@ public partial class ScriptItemViewModel : ViewModelBase
         _ => Loc.Get("Scripts_QueueBadgeQueued")
     };
 
+    private QueueTaskOption ResolveSavedQueueTaskOption(IReadOnlyList<QueueTaskOption> options)
+    {
+        if (_savedQueueTask is null)
+            return QueueTaskOption.CreateNotQueued();
+
+        var matched = options.FirstOrDefault(o => o.StateValue == _savedQueueTask);
+        if (matched is not null)
+            return matched;
+
+        // Migrate a previously saved hidden launcher task (e.g. ok-nte's LauncherTask) to the default real task.
+        if (OkScriptTaskService.IsHiddenQueueTaskName(_savedQueueTask))
+        {
+            var fallbackTask = OkScriptTaskService.SelectDefaultTask(OneTimeTasks, queueArguments: Manifest.QueueArguments);
+            var fallback = fallbackTask is null ? null : options.FirstOrDefault(o => o.Task == fallbackTask);
+            if (fallback is not null)
+            {
+                _savedQueueTask = fallback.StateValue;
+                return fallback;
+            }
+        }
+
+        return QueueTaskOption.CreateNotQueued();
+    }
+
     public void RefreshOneTimeTasks()
     {
-        OneTimeTasks = IsInstalled ? OkScriptTaskService.LoadTasks(InstallDirectory) : Array.Empty<OkScriptTask>();
+        OneTimeTasks = IsInstalled
+            ? OkScriptTaskService.FilterQueueTasks(OkScriptTaskService.LoadTasks(InstallDirectory))
+            : Array.Empty<OkScriptTask>();
         OnPropertyChanged(nameof(OneTimeTasks));
         OnPropertyChanged(nameof(HasOneTimeTasks));
 
@@ -887,12 +914,10 @@ public partial class ScriptItemViewModel : ViewModelBase
             {
                 var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.ClassName)).ToList();
                 QueueTaskOptions = options;
-                var matched = _savedQueueTask is null
-                    ? null
-                    : options.FirstOrDefault(o => o.StateValue == _savedQueueTask);
-                if (matched?.Task is { } matchedTask)
+                var matched = ResolveSavedQueueTaskOption(options);
+                if (matched.Task is { } matchedTask)
                     _lastSelectedTaskName = matchedTask.ClassName;
-                SelectedQueueTaskOption = matched ?? QueueTaskOption.CreateNotQueued();
+                SelectedQueueTaskOption = matched;
             }
             else
             {
