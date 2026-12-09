@@ -10,9 +10,11 @@ import os
 import subprocess
 from pathlib import Path
 
+DEFAULT_REPO = "ok-oldking/ok-manager"
+
 DOWNLOAD_SECTION = (
     "### 下载 / Downloads\n\n"
-    "* `OK-Manager-{tag}-setup.exe`：完整安装包，首次安装请下载此文件 / Full installer for a new install\n"
+    "* [`OK-Manager-{tag}-setup.exe`](https://github.com/{repo}/releases/download/{tag}/OK-Manager-{tag}-setup.exe)：完整安装包，首次安装请下载此文件 / Full installer for a new install\n"
     "* `OK-Manager-{tag}-update.7z`：更新包，供 OK-Manager 应用内更新使用 / Update-only package used by the in-app updater\n\n"
     "国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager&source=ok-manager_release)（需 CDK） · "
     "[百度网盘](https://pan.baidu.com/s/11YqrgJnz6R07uhFeL9Ay9Q?pwd=2b7c)（提取码 2b7c） · "
@@ -78,7 +80,13 @@ def commits_since_previous_tag(tag: str) -> str:
     return log
 
 
-def build_release_notes(tag: str, en_changelog: Path, zh_changelog: Path, fallback_changes: str = "") -> str:
+def build_release_notes(
+    tag: str,
+    en_changelog: Path,
+    zh_changelog: Path,
+    fallback_changes: str = "",
+    repo: str = DEFAULT_REPO,
+) -> str:
     sections: list[str] = []
 
     zh_notes = read_changelog_section(zh_changelog, tag)
@@ -91,13 +99,15 @@ def build_release_notes(tag: str, en_changelog: Path, zh_changelog: Path, fallba
     if not zh_notes and not en_notes and fallback_changes.strip():
         sections.append(f"### 更新日志\n\n{fallback_changes.strip()}")
 
-    sections.append(DOWNLOAD_SECTION.format(tag=tag))
+    sections.append(DOWNLOAD_SECTION.format(tag=tag, repo=repo))
     return "\n\n".join(sections) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate GitHub release notes from changelogs.")
     parser.add_argument("--tag", default=os.environ.get("RELEASE_TAG", ""), help="Release tag (e.g. v1.2.3)")
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY") or DEFAULT_REPO,
+                        help="GitHub repository in owner/name form")
     parser.add_argument("--output", default="release_notes.md")
     parser.add_argument("--en-changelog", default="CHANGELOG.md")
     parser.add_argument("--zh-changelog", default="CHANGELOG.zh-CN.md")
@@ -112,7 +122,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     fallback = "" if has_section else commits_since_previous_tag(args.tag)
-    Path(args.output).write_text(build_release_notes(args.tag, en_path, zh_path, fallback), encoding="utf-8")
+    Path(args.output).write_text(
+        build_release_notes(args.tag, en_path, zh_path, fallback, repo=args.repo),
+        encoding="utf-8",
+    )
     return 0
 
 
