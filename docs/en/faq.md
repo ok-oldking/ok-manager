@@ -6,7 +6,7 @@ Use [MirrorChyan](https://mirrorchyan.com/en/projects?rid=ok-manager&source=ok-m
 
 ## How do I update?
 
-For projects, click "Check All Updates" on the "Projects" page. For the app, click "Check for Updates" in "Settings", then "Update & Restart". Your installed projects and settings are kept. Updating stops running projects and the queue.
+For projects, click "Check All Updates" on the "Projects" page. For the app, click "Check for Updates" in "About", then "Update & Restart". Your installed projects and settings are kept. Updating stops running projects and the queue.
 
 ## Why does it need administrator permission?
 

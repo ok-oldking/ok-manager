@@ -73,7 +73,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public NotificationsViewModel NotificationsVm { get; }
     public SchedulingViewModel SchedulingVm { get; }
     public PowerCountdownViewModel PowerCountdownVm { get; }
-    public AboutViewModel AboutVm { get; } = new();
+    public AboutViewModel AboutVm { get; }
 
     public MainViewModel()
     {
@@ -116,6 +116,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         EmulatorVm = new EmulatorViewModel(_emulatorManager, msg => StatusBarText = msg, StateStore, AppState);
         _appUpdateService = new AppUpdateService(Paths, _gitHubReleaseService, _mirrorChyanService);
         SettingsVm = new SettingsViewModel(StateStore, AppState, _appUpdateService);
+        AboutVm = new AboutViewModel(StateStore, AppState, _appUpdateService);
         _notificationService = new NotificationService(
             new NotificationSender(systemNotify: SystemToastService.ShowAsync),
             () => AppState.Notification,
@@ -168,6 +169,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (_disposed) return;
             OnPropertyChanged(nameof(WindowTitle));
             SettingsVm.RefreshLocalization();
+            AboutVm.RefreshLocalization();
             ScriptsVm.RefreshLocalization();
             QueueVm.RefreshLocalization();
             ReportsVm.RefreshLocalization();
@@ -216,6 +218,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 _ = StateStore.SaveAsync(AppState);
             }
             SettingsVm.ApplyLoadedState();
+            AboutVm.ApplyLoadedState();
             NotificationsVm.ApplyLoadedState();
             ChildSessionVm.ApplyLoadedState();
             ScriptsVm.UpdateChildSessionMaxResolution(ChildSessionVm.GetEffectiveResolution());
@@ -255,7 +258,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ = RunStartupDiscoveryAsync(manifestResult.Manifests);
         _ = RefreshChildEnvironmentAsync();
         _ = EmulatorVm.RefreshAsync();
-        _ = SettingsVm.CheckOnStartupAsync();
+        _ = AboutVm.CheckOnStartupAsync();
     }
 
     private async Task SyncWindowsStartupInBackgroundAsync()
@@ -390,7 +393,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             var update = await _appUpdateService.ValidateMirrorChyanCdkAsync(cdk);
             if (update is not null)
             {
-                SettingsVm.ApplyDiscoveredUpdate(update);
+                AboutVm.ApplyDiscoveredUpdate(update);
             }
         };
         EmulatorVm.InstancesUpdated += instances => ScriptsVm.SyncEmulatorInstances(instances);
@@ -401,9 +404,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         };
         ScriptsVm.QueueItemSelectionChanged += OnQueueItemSelectionChanged;
 
-        SettingsVm.IsWorkInProgress = () =>
+        SettingsVm.UpdateDiscovered += AboutVm.ApplyDiscoveredUpdate;
+        AboutVm.IsWorkInProgress = () =>
             QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(s => s.IsBusy || s.IsRunning);
-        SettingsVm.UpdateFound += update =>
+        AboutVm.UpdateFound += update =>
         {
             StatusBarText = Loc.Format("Main_AppUpdateFound", Loc.AppName, update.TagName);
             _logHub.LogInfo("system", StatusBarText, Loc.Get("Common_System"));

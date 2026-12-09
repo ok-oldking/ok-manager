@@ -1,16 +1,11 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ScriptManager.App.Services;
 using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 using ScriptManager.Core.Services;
-using ScriptManager.Win32;
 
 namespace ScriptManager.App.ViewModels;
 
@@ -24,7 +19,7 @@ public sealed record LanguageOption(string Key, string Label)
     public override string ToString() => Label;
 }
 
-/// <summary>Global settings page: language, theme, the MirrorChyan CDK shared by all projects, and app updates.</summary>
+/// <summary>Global settings page: language, theme, run reports, daily reset hour, and the MirrorChyan CDK shared by all projects.</summary>
 public partial class SettingsViewModel : ViewModelBase
 {
     private readonly StateStoreService _stateStore;
@@ -37,7 +32,6 @@ public partial class SettingsViewModel : ViewModelBase
         _stateStore = stateStore;
         _appState = appState;
         _updateService = updateService;
-        _autoCheckAppUpdate = appState.AutoCheckAppUpdate;
         _runReportEnabled = appState.RunReportEnabled;
 
         _languages = BuildLanguageOptions();
@@ -154,9 +148,6 @@ public partial class SettingsViewModel : ViewModelBase
             SelectedStuckMinutes = Closest(StuckMinuteOptions, stuckVal);
 
             CdkStatus = HasCdk ? Loc.Get("Settings_CdkSet") : Loc.Get("Settings_CdkNotSet");
-            OnPropertyChanged(nameof(CurrentVersionText));
-            OnPropertyChanged(nameof(UpdateTitle));
-            OnPropertyChanged(nameof(UpdateNotes));
         }
         finally
         {
@@ -170,7 +161,6 @@ public partial class SettingsViewModel : ViewModelBase
         _isRefreshingLocale = true;
         try
         {
-            AutoCheckAppUpdate = _appState.AutoCheckAppUpdate;
             RunReportEnabled = _appState.RunReportEnabled;
             SelectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(_appState.DailyResetHour));
             Loc.SetLanguage(_appState.LanguagePreference);
@@ -226,7 +216,7 @@ public partial class SettingsViewModel : ViewModelBase
             CdkStatus = Loc.Get("Settings_CdkSaved");
             if (update is not null)
             {
-                ApplyDiscoveredUpdate(update);
+                UpdateDiscovered?.Invoke(update);
             }
         }
         catch (Exception ex)
@@ -263,54 +253,8 @@ public partial class SettingsViewModel : ViewModelBase
         Process.Start(new ProcessStartInfo("https://mirrorchyan.com/?source=ok-manager_settings") { UseShellExecute = true });
     }
 
-    // ---------------------------------------------------------------- App updates
-
-    /// <summary>Asks the user to confirm (title, message, confirm button). Set by the view.</summary>
-    public Func<string, string, string, Task<bool>>? ConfirmHandler { get; set; }
-
-    /// <summary>True while a project is installing or running, or the queue runs. Set by the main view model.</summary>
-    public Func<bool>? IsWorkInProgress { get; set; }
-
-    /// <summary>Raised when a newer version is found (also by the startup check).</summary>
-    public event Action<AppUpdateInfo>? UpdateFound;
-
-    public string CurrentVersionText => Loc.Format("Settings_CurrentVersion", AppUpdateService.CurrentVersion);
-
-    [ObservableProperty]
-    private bool _autoCheckAppUpdate;
-
-    [ObservableProperty]
-    private string _updateStatus = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasUpdate))]
-    [NotifyPropertyChangedFor(nameof(UpdateTitle))]
-    [NotifyPropertyChangedFor(nameof(UpdateNotes))]
-    [NotifyCanExecuteChangedFor(nameof(InstallAppUpdateCommand))]
-    [NotifyCanExecuteChangedFor(nameof(OpenReleasePageCommand))]
-    private AppUpdateInfo? _availableUpdate;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CheckAppUpdateCommand))]
-    [NotifyCanExecuteChangedFor(nameof(InstallAppUpdateCommand))]
-    private bool _isCheckingUpdate;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CheckAppUpdateCommand))]
-    [NotifyCanExecuteChangedFor(nameof(InstallAppUpdateCommand))]
-    private bool _isUpdating;
-
-    [ObservableProperty]
-    private double _updateProgress;
-
-    public bool HasUpdate => AvailableUpdate is not null;
-
-    public string UpdateTitle => AvailableUpdate is { } u
-        ? Loc.Format("Settings_NewVersionFmt", u.TagName) + (u.PublishedAt is { } d ? $" ({d.ToLocalTime():yyyy-MM-dd})" : string.Empty)
-        : string.Empty;
-
-    /// <summary>The changelog sections of the new versions, as plain text.</summary>
-    public string UpdateNotes => AvailableUpdate is { } u ? FormatNotes(u.Notes) : string.Empty;
+    /// <summary>Raised when CDK validation discovers a newer app version.</summary>
+    public event Action<AppUpdateInfo>? UpdateDiscovered;
 
     // ---- 运行报告 ----
 
@@ -373,129 +317,6 @@ public partial class SettingsViewModel : ViewModelBase
         _appState.DailyResetHour = value.Value;
         await _stateStore.SaveAsync(_appState);
         DailyResetHourChanged?.Invoke(value.Value);
-    }
-
-    async partial void OnAutoCheckAppUpdateChanged(bool value)
-    {
-        if (_isRefreshingLocale || _appState.AutoCheckAppUpdate == value) return;
-        _appState.AutoCheckAppUpdate = value;
-        await _stateStore.SaveAsync(_appState);
-    }
-
-    /// <summary>Startup check: silent on errors and when up to date.</summary>
-    public async Task CheckOnStartupAsync()
-    {
-        if (!_appState.AutoCheckAppUpdate) return;
-        await CheckAsync(silent: true);
-    }
-
-    private bool CanCheckAppUpdate() => !IsCheckingUpdate && !IsUpdating;
-
-    [RelayCommand(CanExecute = nameof(CanCheckAppUpdate))]
-    private Task CheckAppUpdateAsync() => CheckAsync(silent: false);
-
-    private async Task CheckAsync(bool silent)
-    {
-        IsCheckingUpdate = true;
-        if (!silent) UpdateStatus = Loc.Get("Settings_CheckingUpdate");
-        try
-        {
-            var update = await _updateService.CheckForUpdateAsync();
-            if (update is null)
-            {
-                AvailableUpdate = null;
-                if (!silent) UpdateStatus = Loc.Get("Settings_UpToDate");
-            }
-            else
-            {
-                ApplyDiscoveredUpdate(update);
-            }
-        }
-        catch (Exception ex)
-        {
-            if (!silent) UpdateStatus = Loc.Format("Settings_CheckUpdateFailed", ex.Message);
-        }
-        finally
-        {
-            IsCheckingUpdate = false;
-        }
-    }
-
-    /// <summary>Surfaces an update found during a check (including CDK validation).</summary>
-    public void ApplyDiscoveredUpdate(AppUpdateInfo update)
-    {
-        AvailableUpdate = update;
-        var sourcePart = string.IsNullOrWhiteSpace(update.SourceLabel) ? string.Empty : $"{update.SourceLabel}, ";
-        UpdateStatus = !update.CanApply
-            ? Loc.Get("Settings_NoUpdatePackage")
-            : Loc.Format("Settings_UpdateFoundFmt", update.TagName, sourcePart, FormatSize(update.DownloadSize));
-        UpdateFound?.Invoke(update);
-    }
-
-    private bool CanInstallAppUpdate() => AvailableUpdate?.CanApply == true && !IsCheckingUpdate && !IsUpdating;
-
-    private static string FormatSize(long bytes)
-        => bytes >= 1024 * 1024 ? $"{bytes / 1048576.0:F1} MB" : $"{Math.Max(1, bytes / 1024)} KB";
-
-    [RelayCommand(CanExecute = nameof(CanInstallAppUpdate))]
-    private async Task InstallAppUpdateAsync()
-    {
-        if (AvailableUpdate is not { } update) return;
-
-        var message = IsWorkInProgress?.Invoke() == true
-            ? Loc.Format("Settings_ConfirmUpdateBusy", update.TagName)
-            : Loc.Format("Settings_ConfirmUpdateIdle", update.TagName);
-        if (ConfirmHandler is not null && !await ConfirmHandler(Loc.Get("Settings_ConfirmUpdateTitle"), message, Loc.Get("Settings_UpdateAndRestart")))
-            return;
-
-        IsUpdating = true;
-        UpdateProgress = 0;
-        try
-        {
-            var progress = new Progress<InstallProgressReport>(r =>
-            {
-                UpdateProgress = r.Percentage;
-                UpdateStatus = r.TotalBytes > 0
-                    ? $"{r.Stage} {FormatSize(r.BytesTransferred)} / {FormatSize(r.TotalBytes)}"
-                    : r.Detail ?? r.Stage;
-            });
-            var payload = await _updateService.DownloadAsync(update, AppContext.BaseDirectory, progress);
-
-            UpdateStatus = Loc.Get("Settings_ReplacingFiles");
-            UpdateProgress = 96;
-            await Task.Run(() => AppUpdateService.ApplyUpdate(payload, AppContext.BaseDirectory));
-
-            UpdateProgress = 100;
-            UpdateStatus = Loc.Get("Settings_UpdateRestarting");
-            await Dispatcher.UIThread.InvokeAsync(AppRestart.RestartApp);
-        }
-        catch (Exception ex)
-        {
-            UpdateStatus = Loc.Format("Settings_UpdateFailed", ex.Message);
-            IsUpdating = false;
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(HasUpdate))]
-    private void OpenReleasePage()
-    {
-        var url = AvailableUpdate?.ReleaseUrl ?? $"https://github.com/{AppUpdateService.DefaultRepo}/releases/latest";
-        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-    }
-
-    /// <summary>Changelog markdown to plain text: "## v1.2.3 (date)" headings and "- " bullets.</summary>
-    public static string FormatNotes(string markdown)
-    {
-        if (string.IsNullOrWhiteSpace(markdown)) return Loc.Get("Settings_NoReleaseNotes");
-        var lines = markdown.Replace("\r\n", "\n").Split('\n').Select(line =>
-        {
-            var t = line.TrimEnd();
-            if (t.StartsWith("### ")) return t[4..];
-            if (t.StartsWith("## ")) return t[3..];
-            if (t.StartsWith("- ") || t.StartsWith("* ")) return "• " + t[2..];
-            return t;
-        });
-        return string.Join("\n", lines).Replace("**", string.Empty).Replace("`", string.Empty).Trim();
     }
 
     public static void ApplyTheme(string preference)

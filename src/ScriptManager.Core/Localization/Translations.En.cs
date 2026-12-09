@@ -20,7 +20,7 @@ internal static partial class Translations
 
         ["About_Title"] = "About",
 
-        ["About_Subtitle"] = "Version, website and community",
+        ["About_Subtitle"] = "Version, updates, website and community",
 
         ["About_Version"] = "Version",
 
@@ -491,7 +491,7 @@ internal static partial class Translations
         ["Main_DetectedAppMany"] = "Auto-detected {0} installed projects.",
         ["Main_UpdatedFromTo"] = "{0} updated from v{1} to v{2}.",
         ["Main_ProjectAdded"] = "Added project \"{0}\".",
-        ["Main_AppUpdateFound"] = "New {0} version {1} available in Settings.",
+        ["Main_AppUpdateFound"] = "New {0} version {1} available in About.",
         ["Main_CheckingLatest"] = "Checking latest version...",
         ["Main_CheckingProjectUpdate"] = "Checking updates for \"{0}\"...",
         ["Main_NewVersionDetail"] = "New version: {0} ({1})",

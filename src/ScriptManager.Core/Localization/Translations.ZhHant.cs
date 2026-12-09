@@ -20,7 +20,7 @@ internal static partial class Translations
 
         ["About_Title"] = "關於",
 
-        ["About_Subtitle"] = "版本、官網與社群",
+        ["About_Subtitle"] = "版本、更新、官網與社群",
 
         ["About_Version"] = "版本",
 
@@ -491,7 +491,7 @@ internal static partial class Translations
         ["Main_DetectedAppMany"] = "自動偵測到 {0} 個已安裝專案。",
         ["Main_UpdatedFromTo"] = "{0} 已從 v{1} 更新到 v{2}。",
         ["Main_ProjectAdded"] = "已新增專案「{0}」。",
-        ["Main_AppUpdateFound"] = "發現 {0} 新版本 {1}，可在「設定」中更新。",
+        ["Main_AppUpdateFound"] = "發現 {0} 新版本 {1}，可在「關於」中更新。",
         ["Main_CheckingLatest"] = "正在檢查最新版本...",
         ["Main_CheckingProjectUpdate"] = "正在檢查「{0}」更新...",
         ["Main_NewVersionDetail"] = "發現新版本: {0}（{1}）",

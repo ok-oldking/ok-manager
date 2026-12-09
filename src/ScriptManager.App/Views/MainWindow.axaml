@@ -116,13 +116,6 @@
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <PathIcon Width="16" Height="16" Data="{StaticResource NavSettingsIcon}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding [Nav_Settings], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
-                            <Border Classes="badge"
-                                    Padding="6,1"
-                                    VerticalAlignment="Center"
-                                    IsVisible="{Binding SettingsVm.HasUpdate}">
-                                <TextBlock Text="{Binding [Nav_NewVersionBadge], Source={x:Static loc:Loc.Instance}}" FontSize="11"
-                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                            </Border>
                         </StackPanel>
                     </Button>
 
@@ -133,6 +126,13 @@
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <PathIcon Width="16" Height="16" Data="{StaticResource NavAboutIcon}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding [Nav_About], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                            <Border Classes="badge"
+                                    Padding="6,1"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding AboutVm.HasUpdate}">
+                                <TextBlock Text="{Binding [Nav_NewVersionBadge], Source={x:Static loc:Loc.Instance}}" FontSize="11"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
                         </StackPanel>
                     </Button>
                 </StackPanel>

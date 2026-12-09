@@ -13,16 +13,9 @@ public partial class SettingsView : UserControl
         {
             if (DataContext is SettingsViewModel vm)
             {
-                vm.ConfirmHandler = ConfirmAsync;
                 vm.AlertHandler = AlertAsync;
             }
         };
-    }
-
-    private async Task<bool> ConfirmAsync(string title, string message, string confirmText)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return false;
-        return await new ConfirmWindow(title, message, confirmText).ShowDialog<bool>(owner);
     }
 
     private async Task AlertAsync(string title, string message)

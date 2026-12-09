@@ -16,7 +16,7 @@ DOWNLOAD_SECTION = (
     "* `OK-Manager-{tag}-update.7z`：更新包，供 OK-Manager 应用内更新使用 / Update-only package used by the in-app updater\n\n"
     "国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager&source=ok-manager_release)（需 CDK） · "
     "[百度网盘](https://pan.baidu.com/s/11YqrgJnz6R07uhFeL9Ay9Q?pwd=2b7c)（提取码 2b7c） · "
-    "[夸克网盘](https://pan.quark.cn/s/dc3d3d611082)。网盘中为 v0.1.31 安装包，安装后可在「设置」中检查更新到最新版。"
+    "[夸克网盘](https://pan.quark.cn/s/dc3d3d611082)。网盘中为 v0.1.31 安装包，安装后可在「关于」中检查更新到最新版。"
 )
 
 

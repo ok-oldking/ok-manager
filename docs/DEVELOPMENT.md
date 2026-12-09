@@ -56,7 +56,7 @@ dotnet run --project src/ScriptManager.App/ScriptManager.App.csproj
    - `OK-Manager-vX.Y.Z-full.7z`：完整包（整个程序目录），更新包不够用时的后备，也可作绿色版使用
    - `OK-Manager-vX.Y.Z-files.json`：文件清单（含 SHA-256），下一个版本据此计算更新包
    - Release 说明由 `.github/scripts/generate_release_notes.py` 从两份更新日志中提取；标签缺少对应小节时发布会失败。
-3. 用户在「设置 → OK-Manager 更新」中检查更新，界面会显示当前版本之后所有版本的更新日志；确认后下载更新包并校验 SHA-256，再按清单核对本地其余文件的哈希。若用户跳过了更改过其他文件的版本，则自动改为下载完整包。最后替换程序文件并自动重启。已安装的项目、`state.json`、日志与下载目录不会被改动。
+3. 用户在「关于」页中检查更新，界面会显示当前版本之后所有版本的更新日志；确认后下载更新包并校验 SHA-256，再按清单核对本地其余文件的哈希。若用户跳过了更改过其他文件的版本，则自动改为下载完整包。最后替换程序文件并自动重启。已安装的项目、`state.json`、日志与下载目录不会被改动。
 
 .NET SDK 版本固定在 `global.json`，因此运行时只会在主动升级 SDK 的那个版本进入更新包。
 

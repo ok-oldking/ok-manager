@@ -12,59 +12,6 @@
                 <TextBlock Text="{Binding [Settings_Subtitle], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
             </StackPanel>
 
-            <!-- 应用更新 -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding [Settings_UpdateTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
-                            <TextBlock Text="{Binding CurrentVersionText}" Classes="muted" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Content="{Binding [Settings_CheckUpdate], Source={x:Static loc:Loc.Instance}}" Command="{Binding CheckAppUpdateCommand}" />
-                            <Button Content="{Binding [Settings_UpdateAndRestart], Source={x:Static loc:Loc.Instance}}"
-                                    Classes="accent"
-                                    IsVisible="{Binding HasUpdate}"
-                                    Command="{Binding InstallAppUpdateCommand}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <StackPanel Spacing="8" IsVisible="{Binding HasUpdate}">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{Binding UpdateTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Grid.Column="1"
-                                    Content="{Binding [Settings_ViewReleasePage], Source={x:Static loc:Loc.Instance}}"
-                                    Padding="0"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                    Command="{Binding OpenReleasePageCommand}" />
-                        </Grid>
-                        <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Padding="12,8">
-                            <ScrollViewer MaxHeight="220">
-                                <SelectableTextBlock Text="{Binding UpdateNotes}" TextWrapping="Wrap" LineHeight="22" />
-                            </ScrollViewer>
-                        </Border>
-                    </StackPanel>
-
-                    <ProgressBar Minimum="0" Maximum="100"
-                                 Value="{Binding UpdateProgress}"
-                                 IsVisible="{Binding IsUpdating}" />
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Text="{Binding UpdateStatus}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCheckAppUpdate}"
-                                      OnContent="{Binding [Settings_AutoCheckUpdate], Source={x:Static loc:Loc.Instance}}"
-                                      OffContent="{Binding [Settings_AutoCheckUpdate], Source={x:Static loc:Loc.Instance}}"
-                                      AutomationProperties.Name="{Binding [Settings_AutoCheckUpdate], Source={x:Static loc:Loc.Instance}}"
-                                      MinWidth="0" VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
             <!-- 界面语言 -->
             <Border Classes="card">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
