@@ -3,6 +3,14 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.34 (2026-12-09)
+- Added a per-project "Auto-update" option on queued updatable projects to automatically check and update them before the queue runs.
+- Changed per-project queue timeout to a preset dropdown (15 min to 6 hr or no timeout), defaulting to 1 hour.
+- Highlighted per-card Update buttons in the primary accent color when an update is available.
+- OK-NTE / ok-script projects: hid `LauncherTask` from the queue task picker (preserving original `-t` indices), selected the manifest's default task (e.g. `DailyRoutineTask`), and auto-migrated saved `LauncherTask` entries (#33).
+- MAA target picker: moved Emulator Instances to the top, clearly labeled desktop options as "PC Client · Main Desktop / Child Session" to prevent accidentally switching emulator setups to PC mode, and added `HKCU` registry scanning for per-user emulator installs (#35).
+- Added a direct download link for the `-setup.exe` installer in GitHub Release notes.
+
 ## v0.1.33 (2026-12-09)
 - OK-WW installs and updates from its new full zip package (MirrorChyan and GitHub) instead of the 7z.
 - Mirror酱 incremental updates now apply to the right folder for packages with a top-level folder; before, the changed files landed in a subfolder and the project stayed on the old version.
