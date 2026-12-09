@@ -77,6 +77,39 @@ public sealed class CatalogProjectSupportTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaPunish.Icon!)));
     }
 
+    [Fact]
+    public void MaaPetit_DownloadsWinX64Archive_AndSupportsAutoStartAndChildSession()
+    {
+        var maaPetit = LoadCatalog().Single(m => m.Id == "maapetit");
+
+        var sources = maaPetit.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.MirrorChyan, DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("MaaPetit", sources[0].ResourceId);
+        Assert.Equal("win", sources[0].Os);
+        Assert.Equal("x86_64", sources[0].Arch);
+        Assert.Equal("architect9331/MaaPetit", sources[1].Repo);
+        Assert.True(sources[1].IncludePrereleases);
+
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "MaaPetit-v0.2.3-from-v0.2.2.patch.zip" },
+            new() { Name = "MaaPetit-v0.2.3-source.zip" },
+            new() { Name = "MaaPetit-v0.2.3-win-x86_64-setup.exe" },
+            new() { Name = "MaaPetit-v0.2.3-win-x86_64.zip" }
+        };
+        Assert.Equal("MaaPetit-v0.2.3-win-x86_64.zip", GitHubReleaseService.SelectBestAsset(assets, sources[1].AssetPattern)!.Name);
+
+        Assert.Equal("MaaPetit.exe", maaPetit.Executable);
+        var queued = ManifestService.CreateQueueRunManifest(maaPetit);
+        Assert.Equal("MaaPetit.exe", queued.Executable);
+        Assert.Equal("--autostart --quit-after-run", queued.Arguments);
+        Assert.Equal("PetitPlanet.exe", maaPetit.GameWindow?.Process);
+        Assert.True(maaPetit.RequiresAdmin);
+        Assert.True(maaPetit.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.ChildSession, maaPetit.DefaultSessionMode);
+        Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaPetit.Icon!)));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempRoot, recursive: true); } catch { }

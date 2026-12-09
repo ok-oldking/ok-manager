@@ -27,7 +27,7 @@ Keep your daily game scripts in one place: install with one click, update automa
 | BrownDust II | [OK-BD2](https://github.com/GodRaymond233/ok-bd2) | Chaos Zero Nightmare | [OK-KES](https://github.com/baoxin1100/ok-kes) |
 | Star Resonance | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) | Onmyoji | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 | Infinity Nikki | [Whimbox](https://github.com/nikkigallery/Whimbox) | Punishing: Gray Raven | [MAA_Punish](https://github.com/overflow65537/MAA_Punish) |
-| Any game | [Custom script](getting-started.md#add-a-custom-script) | | |
+| Petit Planet | [MaaPetit](https://github.com/architect9331/MaaPetit) | Any game | [Custom script](getting-started.md#add-a-custom-script) |
 
 Every project except M9A, NIKKEAutoScript, ALAS and BAAH can run in a child session; for MAA and MAA_Punish, that means their PC clients.
 
