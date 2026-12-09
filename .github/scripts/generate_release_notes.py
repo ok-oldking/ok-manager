@@ -15,8 +15,8 @@ DOWNLOAD_SECTION = (
     "* `OK-Manager-{tag}-setup.exe`：完整安装包，首次安装请下载此文件 / Full installer for a new install\n"
     "* `OK-Manager-{tag}-update.7z`：更新包，供 OK-Manager 应用内更新使用 / Update-only package used by the in-app updater\n\n"
     "国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager&source=ok-manager_release)（需 CDK） · "
-    "[百度网盘](https://pan.baidu.com/s/1j68lElVCta4rlGf4U7X0-Q?pwd=s87t)（提取码 s87t） · "
-    "[夸克网盘](https://pan.quark.cn/s/97a3a3e5cad1)。网盘中为 v0.1.27 安装包，安装后可在「设置」中检查更新到最新版。"
+    "[百度网盘](https://pan.baidu.com/s/11YqrgJnz6R07uhFeL9Ay9Q?pwd=2b7c)（提取码 2b7c） · "
+    "[夸克网盘](https://pan.quark.cn/s/dc3d3d611082)。网盘中为 v0.1.31 安装包，安装后可在「设置」中检查更新到最新版。"
 )
 
 
