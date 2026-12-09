@@ -168,6 +168,67 @@ public sealed class ManifestAndInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task Extraction_OpensAZipSavedUnderAnotherExtension()
+    {
+        // A MirrorChyan resource that moved from .7z to .zip is still saved as .7z by catalogs
+        // that say packageExtension ".7z".
+        var package = Path.Combine(_tempRoot, "okww-v2.7z");
+        WriteZip(package, ("ok-ww/ok-ww.cmd", "cmd"), ("ok-ww/data/apps/ok-ww/app.json", "{}"));
+
+        var installDir = Path.Combine(_tempRoot, "okww");
+        await InstallerService.ExtractArchiveAsync(package, installDir, stripTopLevelDirectory: true);
+
+        Assert.True(InstallerService.IsZipFile(package));
+        Assert.Equal("cmd", File.ReadAllText(Path.Combine(installDir, "ok-ww.cmd")));
+        Assert.True(File.Exists(Path.Combine(installDir, "data", "apps", "ok-ww", "app.json")));
+    }
+
+    [Fact]
+    public async Task IncrementalPackage_StripsTheTopFolderTheInstallStripped()
+    {
+        // MirrorChyan diffs the uploaded archives, so its paths keep the archive's top folder.
+        var installDir = Path.Combine(_tempRoot, "app");
+        var appDir = Path.Combine(installDir, "data", "apps", "app");
+        Directory.CreateDirectory(Path.Combine(appDir, "working", "configs"));
+        File.WriteAllText(Path.Combine(appDir, "main.py"), "v1");
+        File.WriteAllText(Path.Combine(appDir, "old.py"), "v1");
+        File.WriteAllText(Path.Combine(appDir, "working", "configs", "user.json"), "user data");
+
+        var package = Path.Combine(_tempRoot, "app-v2.zip");
+        WriteZip(package,
+            ("changes.json", """{"modified":["app/data/apps/app/main.py"],"added":["app/data/apps/app/new.py"],"deleted":["app/data/apps/app/old.py"],"added_dir":["app"]}"""),
+            ("app/data/apps/app/main.py", "v2"),
+            ("app/data/apps/app/new.py", "v2"));
+
+        await InstallerService.ApplyIncrementalPackageAsync(package, installDir, stripTopLevelDirectory: true);
+
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(appDir, "main.py")));
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(appDir, "new.py")));
+        Assert.False(File.Exists(Path.Combine(appDir, "old.py")));
+        Assert.Equal("user data", File.ReadAllText(Path.Combine(appDir, "working", "configs", "user.json")));
+        Assert.False(Directory.Exists(Path.Combine(installDir, "app")));
+    }
+
+    [Fact]
+    public async Task IncrementalPackage_KeepsAFolderTheInstallHas()
+    {
+        // Every change is under "data/", which the install has: that is not a top folder.
+        var installDir = Path.Combine(_tempRoot, "app");
+        Directory.CreateDirectory(Path.Combine(installDir, "data"));
+        File.WriteAllText(Path.Combine(installDir, "data", "a.txt"), "v1");
+
+        var package = Path.Combine(_tempRoot, "app-v2.zip");
+        WriteZip(package,
+            ("changes.json", """{"modified":["data/a.txt"]}"""),
+            ("data/a.txt", "v2"));
+
+        await InstallerService.ApplyIncrementalPackageAsync(package, installDir, stripTopLevelDirectory: true);
+
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(installDir, "data", "a.txt")));
+        Assert.False(File.Exists(Path.Combine(installDir, "a.txt")));
+    }
+
+    [Fact]
     public async Task IncrementalPackage_RejectsPathsOutsideTheInstallFolderBeforeChangingAnything()
     {
         var installDir = Path.Combine(_tempRoot, "app");

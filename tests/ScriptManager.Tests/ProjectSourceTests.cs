@@ -39,13 +39,16 @@ public sealed class ProjectSourceTests : IDisposable
     public void Okww_GitHubPattern_PicksChinaPackage()
     {
         var github = LoadOkww().GetDownloadSources().Single(s => s.Type == DownloadSourceType.GitHubRelease);
+        // A release holds setups for git installs and a full zip per profile for portable installs.
         var assets = new List<GitHubReleaseService.GitHubAssetDto>
         {
-            new() { Name = "ok-ww-win32-China-3.8.18.7z" },
-            new() { Name = "ok-ww-win32-Global-3.8.18.7z" }
+            new() { Name = "ok-ww-win32-China-setup-3.8.22.exe" },
+            new() { Name = "ok-ww-win32-China-update.json" },
+            new() { Name = "ok-ww-win32-China-full-v3.8.22.zip" },
+            new() { Name = "ok-ww-win32-Global-full-v3.8.22.zip" }
         };
 
-        Assert.Equal("ok-ww-win32-China-3.8.18.7z", GitHubReleaseService.SelectBestAsset(assets, github.AssetPattern)!.Name);
+        Assert.Equal("ok-ww-win32-China-full-v3.8.22.zip", GitHubReleaseService.SelectBestAsset(assets, github.AssetPattern)!.Name);
     }
 
     [Fact]

@@ -22,14 +22,14 @@
       "type": "MirrorChyan",
       "resourceId": "okww",
       "channel": "stable",
-      "packageExtension": ".7z",
+      "packageExtension": ".zip",
       "installerType": "Archive",
       "stripTopLevelDirectory": true
     },
     {
       "type": "GitHubRelease",
       "repo": "ok-oldking/ok-wuthering-waves",
-      "assetPattern": "ok-ww-win32-China-*.7z",
+      "assetPattern": "ok-ww-win32-China-full-*.zip",
       "includePrereleases": false,
       "installerType": "Archive",
       "stripTopLevelDirectory": true

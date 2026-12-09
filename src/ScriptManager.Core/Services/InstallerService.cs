@@ -84,7 +84,8 @@ public sealed class InstallerService : IDisposable
         if (release.IsIncremental)
         {
             _logs.LogInfo(manifest.Id, $"正在应用 Mirror酱 增量更新包（{release.TagName}）...", "安装器");
-            await ApplyIncrementalPackageAsync(packagePath, installDir, progress, cancellationToken).ConfigureAwait(false);
+            await ApplyIncrementalPackageAsync(
+                packagePath, installDir, progress, cancellationToken, manifest.Source.StripTopLevelDirectory).ConfigureAwait(false);
         }
         else
         {
@@ -322,8 +323,10 @@ public sealed class InstallerService : IDisposable
         return Task.Run(() =>
         {
             Directory.CreateDirectory(destinationDirectory);
-            var ext = Path.GetExtension(archivePath).ToLowerInvariant();
-            if (ext == ".zip")
+            // Go by the content, not the name: a catalog's packageExtension can be stale (a
+            // MirrorChyan resource that moved from .7z to .zip is still saved as .7z), and
+            // SharpCompress cannot stream a zip through ExtractAllEntries.
+            if (IsZipFile(archivePath))
             {
                 ExtractZip(archivePath, destinationDirectory, stripTopLevelDirectory, progress, cancellationToken);
             }
@@ -332,6 +335,17 @@ public sealed class InstallerService : IDisposable
                 ExtractWithSharpCompress(archivePath, destinationDirectory, stripTopLevelDirectory, progress, cancellationToken);
             }
         }, cancellationToken);
+    }
+
+    /// <summary>Whether <paramref name="path"/> starts with a zip signature ("PK\x03\x04", or "PK\x05\x06" when empty).</summary>
+    public static bool IsZipFile(string path)
+    {
+        Span<byte> head = stackalloc byte[4];
+        using var stream = File.OpenRead(path);
+        if (stream.ReadAtLeast(head, 4, throwOnEndOfStream: false) < 4)
+            return false;
+        return head[0] == (byte)'P' && head[1] == (byte)'K'
+            && ((head[2] == 3 && head[3] == 4) || (head[2] == 5 && head[3] == 6));
     }
 
     private static void ExtractZip(
@@ -518,13 +532,16 @@ public sealed class InstallerService : IDisposable
     /// extracts it to a temporary folder, checks every path in it and in its changes.json, deletes
     /// the files and then the empty folders that changes.json lists, and copies the added and
     /// modified files over <paramref name="installDirectory"/>. Folders that still hold files are
-    /// kept, so user data is never deleted recursively.
+    /// kept, so user data is never deleted recursively. With <paramref name="stripTopLevelDirectory"/>
+    /// (the source's setting, so the full archive's top folder was stripped on install) a top folder
+    /// shared by every path of the package is stripped the same way.
     /// </summary>
     public static async Task ApplyIncrementalPackageAsync(
         string packagePath,
         string installDirectory,
         IProgress<InstallProgressReport>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool stripTopLevelDirectory = false)
     {
         var stagingDir = Path.Combine(
             Path.GetDirectoryName(Path.GetFullPath(packagePath))!,
@@ -537,7 +554,7 @@ public sealed class InstallerService : IDisposable
             await ExtractArchiveAsync(packagePath, stagingDir, stripTopLevelDirectory: false, progress, cancellationToken)
                 .ConfigureAwait(false);
 
-            await Task.Run(() => ApplyExtractedIncrementalPackage(stagingDir, installDirectory, progress, cancellationToken), cancellationToken)
+            await Task.Run(() => ApplyExtractedIncrementalPackage(stagingDir, installDirectory, stripTopLevelDirectory, progress, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -549,6 +566,7 @@ public sealed class InstallerService : IDisposable
     private static void ApplyExtractedIncrementalPackage(
         string stagingDir,
         string installDirectory,
+        bool stripTopLevelDirectory,
         IProgress<InstallProgressReport>? progress,
         CancellationToken cancellationToken)
     {
@@ -571,16 +589,35 @@ public sealed class InstallerService : IDisposable
         var installFull = Path.GetFullPath(installDirectory);
         Directory.CreateDirectory(installFull);
 
-        // Check every path before touching the install directory.
-        var deletedFiles = (changes.Deleted ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
-        var deletedDirs = (changes.DeletedDir ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
-        var addedDirs = (changes.AddedDir ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
-        foreach (var p in (changes.Added ?? []).Concat(changes.Modified ?? []))
-            SafeCombineChangePath(installFull, p);
-
-        var packageFiles = Directory.EnumerateFiles(packageRoot, "*", SearchOption.AllDirectories)
+        var packageRelFiles = Directory.EnumerateFiles(packageRoot, "*", SearchOption.AllDirectories)
             .Where(f => !string.Equals(Path.GetFullPath(f), Path.GetFullPath(changesPath), StringComparison.OrdinalIgnoreCase))
-            .Select(f => (Source: f, Target: SafeCombine(installFull, Path.GetRelativePath(packageRoot, f))))
+            .Select(f => (Source: f, Relative: Path.GetRelativePath(packageRoot, f).Replace('\\', '/')))
+            .ToList();
+        var top = stripTopLevelDirectory
+            ? DetectIncrementalTopFolder(packageRelFiles.Select(f => f.Relative), changes, installFull)
+            : null;
+        // A path relative to the install: without the top folder; null for the top folder itself.
+        string? InInstall(string path)
+        {
+            if (top is null)
+                return path;
+            var normalized = path.Replace('\\', '/').Trim('/');
+            return normalized.Length == top.Length ? null : normalized[(top.Length + 1)..];
+        }
+        List<string> Targets(List<string>? paths) => (paths ?? [])
+            .Select(InInstall).OfType<string>().Select(p => SafeCombineChangePath(installFull, p)).ToList();
+
+        // Check every path before touching the install directory.
+        var deletedFiles = Targets(changes.Deleted);
+        var deletedDirs = Targets(changes.DeletedDir);
+        var addedDirs = Targets(changes.AddedDir);
+        Targets(changes.Added);
+        Targets(changes.Modified);
+
+        var packageFiles = packageRelFiles
+            .Select(f => (f.Source, Relative: InInstall(f.Relative)))
+            .Where(f => f.Relative is not null)
+            .Select(f => (f.Source, Target: SafeCombine(installFull, f.Relative!.Replace('/', Path.DirectorySeparatorChar))))
             .ToList();
 
         progress?.Report(new InstallProgressReport("应用增量更新", 90, Detail: $"删除 {deletedFiles.Count} 个文件"));
@@ -620,6 +657,48 @@ public sealed class InstallerService : IDisposable
                 progress?.Report(new InstallProgressReport("应用增量更新", pct, Detail: $"{i + 1}/{packageFiles.Count} 个文件"));
             }
         }
+    }
+
+    /// <summary>
+    /// The top folder of an incremental package made against an archive whose top folder was
+    /// stripped on install (MirrorChyan lists paths from the archive root, e.g.
+    /// "ok-script-app/data/apps/..."): the first segment shared by every package file and
+    /// changes.json path, or null. When the install itself has a folder of that name, it is the
+    /// top folder only if the listed modified and deleted files exist without it rather than with it.
+    /// </summary>
+    private static string? DetectIncrementalTopFolder(
+        IEnumerable<string> packageFiles, IncrementalChanges changes, string installFull)
+    {
+        var listed = (changes.Added ?? []).Concat(changes.Modified ?? []).Concat(changes.Deleted ?? [])
+            .Concat(changes.AddedDir ?? []).Concat(changes.DeletedDir ?? []);
+        string? top = null;
+        var nested = false;
+        foreach (var raw in packageFiles.Concat(listed))
+        {
+            var path = raw.Replace('\\', '/').Trim('/');
+            var slash = path.IndexOf('/');
+            var first = slash < 0 ? path : path[..slash];
+            if (first.Length == 0 || first is "." or "..")
+                return null;
+            if (top is null)
+                top = first;
+            else if (!string.Equals(top, first, StringComparison.OrdinalIgnoreCase))
+                return null;
+            nested |= slash > 0;
+        }
+
+        if (top is null || !nested)
+            return null;
+        if (!Directory.Exists(Path.Combine(installFull, top)))
+            return top;
+
+        var existing = (changes.Modified ?? []).Concat(changes.Deleted ?? [])
+            .Select(p => p.Replace('\\', '/').Trim('/'))
+            .Where(p => p.Length > top.Length)
+            .ToList();
+        var withoutTop = existing.Count(p => File.Exists(Path.Combine(installFull, p[(top.Length + 1)..])));
+        var asListed = existing.Count(p => File.Exists(Path.Combine(installFull, p)));
+        return withoutTop > asListed ? top : null;
     }
 
     /// <summary>A changes.json path ("/"-separated, relative to the install root) as a full path inside it.</summary>
