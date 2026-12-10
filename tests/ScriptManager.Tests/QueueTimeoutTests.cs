@@ -25,6 +25,7 @@ public sealed class QueueTimeoutTests
     [InlineData(180, 180)]
     [InlineData(240, 240)]
     [InlineData(360, 360)]
+    [InlineData(720, 720)]
     [InlineData(-5, 60)]
     [InlineData(25, 60)]
     [InlineData(9999, 60)]
@@ -39,6 +40,7 @@ public sealed class QueueTimeoutTests
     [InlineData(15, 15)]
     [InlineData(60, 60)]
     [InlineData(360, 360)]
+    [InlineData(720, 720)]
     public void ToActiveMinutes_MapsNoLimitToNull(int preset, int? expected)
     {
         Assert.Equal(expected, QueueTimeout.ToActiveMinutes(preset));

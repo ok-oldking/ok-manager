@@ -10,7 +10,7 @@ public static class QueueTimeout
     public const int DefaultMinutes = 60;
 
     /// <summary>Selectable preset values in minutes; <see cref="NoLimit"/> disables the timeout.</summary>
-    public static readonly int[] Presets = [15, 30, 45, 60, 90, 120, 180, 240, 360, NoLimit];
+    public static readonly int[] Presets = [15, 30, 45, 60, 90, 120, 180, 240, 360, 720, NoLimit];
 
     /// <summary>Resolves a stored value to a valid preset, defaulting to <see cref="DefaultMinutes"/>.</summary>
     public static int Resolve(int? minutes) =>
