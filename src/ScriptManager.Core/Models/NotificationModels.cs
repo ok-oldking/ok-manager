@@ -14,6 +14,9 @@ public enum NotificationChannelType
     Feishu,
     Bark,
     Discord,
+
+    /// <summary>A QQ bot through the OneBot v11 HTTP API (NapCat, LLOneBot, Lagrange).</summary>
+    OneBot,
     CustomWebhook
 }
 
@@ -63,6 +66,12 @@ public sealed class NotificationChannelConfig
 
     /// <summary>Recipients, separated by commas or semicolons. Empty sends to <see cref="SmtpUser"/>.</summary>
     public string SmtpTo { get; set; } = string.Empty;
+
+    /// <summary>OneBot: QQ numbers to message privately, separated by commas or spaces.</summary>
+    public string QqUserIds { get; set; } = string.Empty;
+
+    /// <summary>OneBot: QQ group numbers to message, separated by commas or spaces.</summary>
+    public string QqGroupIds { get; set; } = string.Empty;
 
     /// <summary>Custom webhook HTTP method: POST or GET.</summary>
     public string Method { get; set; } = "POST";

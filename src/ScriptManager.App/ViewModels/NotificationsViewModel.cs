@@ -225,12 +225,17 @@ public partial class NotificationChannelItemViewModel : ObservableObject
     public bool IsCustomWebhook => Type == NotificationChannelType.CustomWebhook;
     public bool IsBark => Type == NotificationChannelType.Bark;
     public bool IsPushPlus => Type == NotificationChannelType.PushPlus;
+    public bool IsOneBot => Type == NotificationChannelType.OneBot;
 
     /// <summary>Channels configured by a webhook URL.</summary>
     public bool ShowUrl => Type is NotificationChannelType.WeCom or NotificationChannelType.DingTalk
-        or NotificationChannelType.Feishu or NotificationChannelType.Discord or NotificationChannelType.CustomWebhook;
+        or NotificationChannelType.Feishu or NotificationChannelType.Discord or NotificationChannelType.CustomWebhook
+        or NotificationChannelType.OneBot;
 
-    public bool ShowToken => Type is NotificationChannelType.ServerChan or NotificationChannelType.PushPlus or NotificationChannelType.Bark;
+    public string UrlLabel => Loc.Get(IsOneBot ? "Notify_FieldOneBotUrl" : "Notify_FieldUrl");
+
+    public bool ShowToken => Type is NotificationChannelType.ServerChan or NotificationChannelType.PushPlus or NotificationChannelType.Bark
+        or NotificationChannelType.OneBot;
     public bool ShowSecret => Type is NotificationChannelType.DingTalk or NotificationChannelType.Feishu;
     public bool HasSecretFields => ShowToken || ShowSecret || IsSmtp;
     public bool HasFields => Type != NotificationChannelType.System;
@@ -240,6 +245,7 @@ public partial class NotificationChannelItemViewModel : ObservableObject
     {
         NotificationChannelType.ServerChan => Loc.Get("Notify_FieldSendKey"),
         NotificationChannelType.Bark => Loc.Get("Notify_FieldDeviceKey"),
+        NotificationChannelType.OneBot => Loc.Get("Notify_FieldAccessToken"),
         _ => Loc.Get("Notify_FieldToken")
     };
 
@@ -249,6 +255,7 @@ public partial class NotificationChannelItemViewModel : ObservableObject
         NotificationChannelType.DingTalk => "https://oapi.dingtalk.com/robot/send?access_token=…",
         NotificationChannelType.Feishu => "https://open.feishu.cn/open-apis/bot/v2/hook/…",
         NotificationChannelType.Discord => "https://discord.com/api/webhooks/…",
+        NotificationChannelType.OneBot => "http://127.0.0.1:3000",
         _ => "https://"
     };
 
@@ -290,6 +297,7 @@ public partial class NotificationChannelItemViewModel : ObservableObject
         OnPropertyChanged(nameof(TypeName));
         OnPropertyChanged(nameof(Hint));
         OnPropertyChanged(nameof(TokenLabel));
+        OnPropertyChanged(nameof(UrlLabel));
     }
 
     private void Set<T>(T current, T value, Action<T> apply, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
@@ -306,6 +314,8 @@ public partial class NotificationChannelItemViewModel : ObservableObject
     public string Token { get => Config.Token; set => Set(Config.Token, value ?? string.Empty, v => Config.Token = v); }
     public string Secret { get => Config.Secret; set => Set(Config.Secret, value ?? string.Empty, v => Config.Secret = v); }
     public string Topic { get => Config.Topic; set => Set(Config.Topic, value ?? string.Empty, v => Config.Topic = v); }
+    public string QqUserIds { get => Config.QqUserIds; set => Set(Config.QqUserIds, value ?? string.Empty, v => Config.QqUserIds = v); }
+    public string QqGroupIds { get => Config.QqGroupIds; set => Set(Config.QqGroupIds, value ?? string.Empty, v => Config.QqGroupIds = v); }
 
     public string SmtpHost
     {

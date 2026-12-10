@@ -94,8 +94,7 @@
 
                                         <StackPanel Spacing="8" IsVisible="{Binding HasFields}">
                                             <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding ShowUrl}">
-                                                <TextBlock VerticalAlignment="Center"
-                                                           Text="{Binding [Notify_FieldUrl], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding UrlLabel}" />
                                                 <TextBox Grid.Column="1"
                                                          Text="{Binding Url}" PlaceholderText="{Binding UrlPlaceholder}" />
                                             </Grid>
@@ -103,6 +102,16 @@
                                                 <TextBlock VerticalAlignment="Center" Text="{Binding TokenLabel}" />
                                                 <TextBox Grid.Column="1"
                                                          Text="{Binding Token}" PasswordChar="●" RevealPassword="{Binding ShowSecrets}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsOneBot}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldQqUsers], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1" Text="{Binding QqUserIds}" PlaceholderText="123456789" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsOneBot}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldQqGroups], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1" Text="{Binding QqGroupIds}" PlaceholderText="123456789" />
                                             </Grid>
                                             <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsBark}">
                                                 <TextBlock VerticalAlignment="Center"

@@ -20,6 +20,7 @@ public sealed partial class NotificationSender
     /// <summary>WeCom robot markdown is limited to 4096 bytes.</summary>
     private const int WeComMaxBytes = 4000;
     private const int DiscordEmbedMax = 4000;
+    private const int OneBotMaxChars = 3000;
     private const int DiscordMaxFiles = 10;
     private const long DiscordMaxUploadBytes = 9 * 1024 * 1024;
 
@@ -45,6 +46,7 @@ public sealed partial class NotificationSender
             NotificationChannelType.Feishu => SendFeishuAsync(channel, message, ct),
             NotificationChannelType.Bark => SendBarkAsync(channel, message, ct),
             NotificationChannelType.Discord => SendDiscordAsync(channel, message, includeReports, ct),
+            NotificationChannelType.OneBot => SendOneBotAsync(channel, message, ct),
             NotificationChannelType.CustomWebhook => SendWebhookAsync(channel, message, ct),
             _ => throw new NotSupportedException(channel.Type.ToString())
         };
@@ -243,6 +245,81 @@ public sealed partial class NotificationSender
         if (message.IsFailure) body["level"] = "timeSensitive";
         var json = await PostJsonAsync(server + "/push", body, ct).ConfigureAwait(false);
         EnsureCode(json, "code", 200);
+    }
+
+    // ------------------------------------------------------------------ OneBot (QQ)
+
+    /// <summary>The OneBot v11 send_msg endpoint for an HTTP API base address such as http://127.0.0.1:3000.</summary>
+    public static string OneBotSendUrl(string address)
+    {
+        var url = address.Trim().TrimEnd('/');
+        return url.EndsWith("/send_msg", StringComparison.OrdinalIgnoreCase) ? url : url + "/send_msg";
+    }
+
+    /// <summary>
+    /// Sends the plain-text message to every QQ number and group through a OneBot v11 HTTP API
+    /// (same approach as BetterGI's OneBotNotifier). Each target is tried; failures are reported together.
+    /// </summary>
+    private async Task SendOneBotAsync(NotificationChannelConfig c, NotificationMessage message, CancellationToken ct)
+    {
+        Require(c.Url, "OneBot HTTP address");
+        var users = SplitAddresses(c.QqUserIds);
+        var groups = SplitAddresses(c.QqGroupIds);
+        if (users.Count == 0 && groups.Count == 0)
+            throw new ArgumentException("Missing QQ number or group number.");
+
+        var url = OneBotSendUrl(c.Url);
+        var text = Clip($"{message.Title}\n{message.Text}", OneBotMaxChars);
+        var targets = users.Select(id => (Type: "private", Key: "user_id", Id: id))
+            .Concat(groups.Select(id => (Type: "group", Key: "group_id", Id: id)));
+
+        var errors = new List<string>();
+        foreach (var target in targets)
+        {
+            try
+            {
+                await PostOneBotAsync(url, c.Token, target.Type, target.Key, target.Id, text, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errors.Add($"{target.Key}={target.Id}: {ex.Message}");
+            }
+        }
+        if (errors.Count > 0)
+            throw new InvalidOperationException(string.Join("; ", errors));
+    }
+
+    private async Task PostOneBotAsync(string url, string token, string messageType, string idKey, string id, string text, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["message_type"] = messageType,
+            // OneBot expects numeric ids; keep anything else as given so the bot can report it.
+            [idKey] = long.TryParse(id, out var numeric) ? JsonValue.Create(numeric) : JsonValue.Create(id),
+            ["message"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "text",
+                ["data"] = new JsonObject { ["text"] = text }
+            })
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent(body) };
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.Trim());
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        var responseText = await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+
+        JsonObject? json;
+        try { json = JsonNode.Parse(responseText) as JsonObject; }
+        catch (JsonException) { json = null; }
+        if (json is null) return;
+        var failed = (TryInt(json["retcode"], out var code) && code != 0)
+            || string.Equals((string?)json["status"], "failed", StringComparison.OrdinalIgnoreCase);
+        if (failed)
+        {
+            var detail = json["wording"] ?? json["message"] ?? json["msg"];
+            throw new InvalidOperationException($"retcode={code}" + (detail is null ? string.Empty : $": {detail}"));
+        }
     }
 
     // ------------------------------------------------------------------ Discord

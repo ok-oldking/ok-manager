@@ -196,6 +196,45 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public async Task OneBot_SendsTextToEachQqAndGroup_AndFailsOnRetcode()
+    {
+        var handler = new RecordingHandler("{\"status\":\"ok\",\"retcode\":0}");
+        var sender = new NotificationSender(new HttpClient(handler));
+        var channel = new NotificationChannelConfig
+        {
+            Type = NotificationChannelType.OneBot,
+            Url = "http://127.0.0.1:3000/",
+            Token = "secret",
+            QqUserIds = "10001",
+            QqGroupIds = "20002，20003"
+        };
+
+        await sender.SendAsync(channel, NotificationComposer.ComposeTest(), includeReports: false);
+
+        Assert.Equal(3, handler.Bodies.Count);
+        Assert.All(handler.Urls, u => Assert.Equal("http://127.0.0.1:3000/send_msg", u));
+        Assert.All(handler.Authorizations, a => Assert.Equal("Bearer secret", a));
+        var first = JsonNode.Parse(handler.Bodies[0])!;
+        Assert.Equal("private", (string)first["message_type"]!);
+        Assert.Equal(10001L, (long)first["user_id"]!);
+        Assert.Equal("text", (string)first["message"]![0]!["type"]!);
+        Assert.Contains("test notification", (string)first["message"]![0]!["data"]!["text"]!);
+        var group = JsonNode.Parse(handler.Bodies[2])!;
+        Assert.Equal("group", (string)group["message_type"]!);
+        Assert.Equal(20003L, (long)group["group_id"]!);
+
+        Assert.Equal("http://host:3000/send_msg", NotificationSender.OneBotSendUrl(" http://host:3000/send_msg/ "));
+
+        handler.Response = "{\"status\":\"failed\",\"retcode\":1200,\"wording\":\"group not found\"}";
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sender.SendAsync(channel, NotificationComposer.ComposeTest(), false));
+        Assert.Contains("1200", ex.Message);
+        Assert.Contains("group_id=20002", ex.Message);
+
+        channel.QqUserIds = channel.QqGroupIds = string.Empty;
+        await Assert.ThrowsAsync<ArgumentException>(() => sender.SendAsync(channel, NotificationComposer.ComposeTest(), false));
+    }
+
+    [Fact]
     public async Task Discord_AttachesReportsAsMultipart()
     {
         var handler = new RecordingHandler(string.Empty, HttpStatusCode.NoContent);
@@ -279,11 +318,15 @@ public sealed class NotificationTests : IDisposable
         public string Response { get; set; }
         public List<string> Bodies { get; } = new();
         public List<string> ContentTypes { get; } = new();
+        public List<string> Urls { get; } = new();
+        public List<string> Authorizations { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Bodies.Add(request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct));
             ContentTypes.Add(request.Content?.Headers.ContentType?.MediaType ?? string.Empty);
+            Urls.Add(request.RequestUri?.ToString() ?? string.Empty);
+            Authorizations.Add(request.Headers.Authorization?.ToString() ?? string.Empty);
             return new HttpResponseMessage(_status) { Content = new StringContent(Response) };
         }
     }

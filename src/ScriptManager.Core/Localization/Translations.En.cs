@@ -630,6 +630,12 @@ internal static partial class Translations
         ["Notify_Hint_Bark"] = "Device key from the Bark app. Leave the server empty to use https://api.day.app.",
         ["Notify_Hint_Discord"] = "Channel settings → Integrations → Webhooks → copy the webhook URL.",
         ["Notify_Hint_CustomWebhook"] = "Placeholders: {title} {content} {markdown} {html} {short} {outcome} {datetime} {date} {time}",
+        ["Notify_FieldOneBotUrl"] = "HTTP API address",
+        ["Notify_FieldAccessToken"] = "Access token (optional)",
+        ["Notify_FieldQqUsers"] = "QQ numbers (private)",
+        ["Notify_FieldQqGroups"] = "QQ group numbers",
+        ["Notify_Type_OneBot"] = "QQ bot (OneBot)",
+        ["Notify_Hint_OneBot"] = "Sends to QQ through a OneBot v11 bot such as NapCat, LLOneBot or Lagrange: enable its HTTP server and enter the address. Fill in QQ numbers, group numbers or both; separate several with commas.",
 
         // Scheduling
         ["Nav_Scheduling"] = "Scheduling",

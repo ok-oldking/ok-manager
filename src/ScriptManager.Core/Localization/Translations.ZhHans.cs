@@ -630,6 +630,12 @@ internal static partial class Translations
         ["Notify_Hint_Bark"] = "Bark App 中的设备 Key。服务器留空则使用 https://api.day.app。",
         ["Notify_Hint_Discord"] = "频道设置 → 整合 → Webhook → 复制 Webhook 地址。",
         ["Notify_Hint_CustomWebhook"] = "可用占位符：{title} {content} {markdown} {html} {short} {outcome} {datetime} {date} {time}",
+        ["Notify_FieldOneBotUrl"] = "HTTP API 地址",
+        ["Notify_FieldAccessToken"] = "Access Token（可选）",
+        ["Notify_FieldQqUsers"] = "私聊 QQ 号",
+        ["Notify_FieldQqGroups"] = "QQ 群号",
+        ["Notify_Type_OneBot"] = "QQ 机器人（OneBot）",
+        ["Notify_Hint_OneBot"] = "通过 NapCat、LLOneBot、Lagrange 等 OneBot v11 机器人推送到 QQ：在机器人中开启 HTTP 服务器并填写其地址。QQ 号与群号至少填一项，多个用逗号分隔。",
 
         // Scheduling
         ["Nav_Scheduling"] = "定时计划",
