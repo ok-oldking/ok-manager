@@ -13,13 +13,21 @@ namespace ScriptManager.App.ViewModels;
 /// An entry of a project's queue dropdown: not in the queue, start the project normally (Task null),
 /// or run one ok-script one-time task.
 /// </summary>
-public sealed record QueueTaskOption(bool InQueue, OkScriptTask? Task, string Label)
+public sealed record QueueTaskOption(bool InQueue, OkScriptTask? Task, string Label, string? Instance = null)
 {
+    /// <summary>Prefix of a saved MaaFramework instance choice in <see cref="InstalledScriptState.QueueTask"/>.</summary>
+    public const string InstanceStatePrefix = "instance:";
+
     public static QueueTaskOption CreateNotQueued() => new(false, null, Loc.Get("Scripts_QueueNotQueued"));
     public static QueueTaskOption CreateRunProject() => new(true, null, Loc.Get("Scripts_QueueRunProject"));
 
+    /// <summary>MaaFramework projects: run the launcher's own auto-run instance (no <c>-i</c>).</summary>
+    public static QueueTaskOption CreateDefaultInstance() => new(true, null, Loc.Get("Scripts_QueueDefaultInstance"));
+    public static QueueTaskOption CreateInstance(string name) => new(true, null, name, name);
+
     /// <summary>Value saved in <see cref="InstalledScriptState.QueueTask"/>.</summary>
-    public string? StateValue => !InQueue ? null : Task?.ClassName ?? string.Empty;
+    public string? StateValue => !InQueue ? null
+        : Task?.ClassName ?? (Instance is null ? string.Empty : InstanceStatePrefix + Instance);
 
     public override string ToString() => Label;
 }
@@ -243,6 +251,10 @@ public partial class ScriptItemViewModel : ViewModelBase
                 QueueTaskOptions = options;
                 SelectedQueueTaskOption = ResolveSavedQueueTaskOption(options);
             }
+            else if (HasMaaInstances)
+            {
+                ApplyInstanceOptions();
+            }
             else
             {
                 QueueTaskOptions = Array.Empty<QueueTaskOption>();
@@ -273,6 +285,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(StopTooltip));
         OnPropertyChanged(nameof(RunAloneTooltip));
         OnPropertyChanged(nameof(RunTasksTooltip));
+        OnPropertyChanged(nameof(TaskPickerTooltip));
         OnPropertyChanged(nameof(StatusBadgeText));
         OnPropertyChanged(nameof(QueueBadgeText));
         OnPropertyChanged(nameof(TargetSummaryText));
@@ -622,6 +635,14 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowStatusBadge))]
     private ScriptRunState _runState = ScriptRunState.Idle;
 
+    partial void OnRunStateChanged(ScriptRunState oldValue, ScriptRunState newValue)
+    {
+        // Instances are made in the launcher itself (e.g. after 打开): list them again once it stops running.
+        if (oldValue == ScriptRunState.Running && newValue != ScriptRunState.Running &&
+            IsInstalled && !HasOneTimeTasks && MaaInstanceService.SupportsInstances(Manifest))
+            RefreshOneTimeTasks();
+    }
+
     [ObservableProperty]
     private double _progressPercent;
 
@@ -673,6 +694,8 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     public string RunTasksTooltip => Loc.Format("Scripts_RunTasksTip", Name);
 
+    public string TaskPickerTooltip => Loc.Get(HasMaaInstances ? "Scripts_QueueInstanceTooltip" : "Scripts_QueueTaskTooltip");
+
     /// <summary>
     /// Running on its own with its queue settings (the card's Run button), not through 打开 or the queue.
     /// The Run button then becomes its Stop button, so the 打开 slot does not show a second one.
@@ -715,6 +738,11 @@ public partial class ScriptItemViewModel : ViewModelBase
     public IReadOnlyList<OkScriptTask> OneTimeTasks { get; private set; } = Array.Empty<OkScriptTask>();
 
     public bool HasOneTimeTasks => OneTimeTasks.Count > 0;
+
+    /// <summary>Saved instances of a MaaFramework launcher (MXU / MFAAvalonia) started with --autostart; empty otherwise.</summary>
+    public IReadOnlyList<string> MaaInstances { get; private set; } = Array.Empty<string>();
+
+    public bool HasMaaInstances => MaaInstances.Count > 0;
 
     // ---- Queue: what the queue runs for this project, chosen in the card's dropdowns ----
 
@@ -784,6 +812,10 @@ public partial class ScriptItemViewModel : ViewModelBase
                     if (target is not null)
                         SelectedQueueTaskOption = target;
                 }
+                else if (HasMaaInstances && QueueTaskOptions.Count > 0)
+                {
+                    SelectedQueueTaskOption = QueueTaskOptions[0];
+                }
                 else
                 {
                     SelectedQueueTaskOption = QueueTaskOption.CreateRunProject();
@@ -798,7 +830,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         }
     }
 
-    public bool ShowTaskPicker => IsInQueue && HasOneTimeTasks;
+    public bool ShowTaskPicker => IsInQueue && (HasOneTimeTasks || HasMaaInstances);
 
     // ---- Queue: per-project run timeout dropdown ----
 
@@ -853,6 +885,12 @@ public partial class ScriptItemViewModel : ViewModelBase
     public bool IsInQueue => _selectedQueueTaskOption.InQueue;
     public bool IsNotInQueue => !IsInQueue;
     public OkScriptTask? QueueTask => _selectedQueueTaskOption.Task;
+
+    /// <summary>The MaaFramework instance to run with <c>-i</c>; null = the launcher's auto-run instance.</summary>
+    public string? QueueInstance => _selectedQueueTaskOption.Instance;
+
+    /// <summary>What the queue runs, for history and notifications: the ok-script task or the instance name.</summary>
+    public string? QueueTaskName => QueueTask?.ClassName ?? QueueInstance;
     public GameResolution? QueueResize => QueueTask is null ? null : _selectedResolutionOption.Resolution;
     public bool ShowResolution => QueueTask is not null;
 
@@ -924,13 +962,32 @@ public partial class ScriptItemViewModel : ViewModelBase
         return QueueTaskOption.CreateNotQueued();
     }
 
+    /// <summary>
+    /// MaaFramework projects: the default entry (the launcher's auto-run instance) followed by each saved instance.
+    /// A saved instance that no longer exists falls back to the default entry.
+    /// </summary>
+    private void ApplyInstanceOptions()
+    {
+        var options = new List<QueueTaskOption> { QueueTaskOption.CreateDefaultInstance() };
+        options.AddRange(MaaInstances.Select(QueueTaskOption.CreateInstance));
+        QueueTaskOptions = options;
+        SelectedQueueTaskOption = _savedQueueTask is null
+            ? QueueTaskOption.CreateNotQueued()
+            : options.FirstOrDefault(o => o.StateValue == _savedQueueTask) ?? options[0];
+    }
+
     public void RefreshOneTimeTasks()
     {
         OneTimeTasks = IsInstalled
             ? OkScriptTaskService.FilterQueueTasks(OkScriptTaskService.LoadTasks(InstallDirectory))
             : Array.Empty<OkScriptTask>();
+        MaaInstances = IsInstalled && OneTimeTasks.Count == 0 && MaaInstanceService.SupportsInstances(Manifest)
+            ? MaaInstanceService.LoadInstanceNames(InstallDirectory)
+            : Array.Empty<string>();
         OnPropertyChanged(nameof(OneTimeTasks));
         OnPropertyChanged(nameof(HasOneTimeTasks));
+        OnPropertyChanged(nameof(HasMaaInstances));
+        OnPropertyChanged(nameof(TaskPickerTooltip));
 
         IsRefreshingQueueOptions = true;
         try
@@ -943,6 +1000,10 @@ public partial class ScriptItemViewModel : ViewModelBase
                 if (matched.Task is { } matchedTask)
                     _lastSelectedTaskName = matchedTask.ClassName;
                 SelectedQueueTaskOption = matched;
+            }
+            else if (HasMaaInstances)
+            {
+                ApplyInstanceOptions();
             }
             else
             {

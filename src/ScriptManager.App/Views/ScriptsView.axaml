@@ -281,7 +281,7 @@
                                                           IsVisible="{Binding ShowTaskPicker}"
                                                           ItemsSource="{Binding QueueTaskOptions}"
                                                           SelectedItem="{Binding SelectedQueueTaskOption}"
-                                                          ToolTip.Tip="{Binding [Scripts_QueueTaskTooltip], Source={x:Static loc:Loc.Instance}}" />
+                                                          ToolTip.Tip="{Binding TaskPickerTooltip}" />
                                                 <ComboBox Width="140"
                                                           VerticalAlignment="Center"
                                                           IsVisible="{Binding ShowResolution}"

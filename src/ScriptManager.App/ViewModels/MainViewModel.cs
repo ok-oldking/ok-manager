@@ -997,7 +997,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                             ScriptId = pending.Id,
                             ScriptName = pending.Name,
                             TargetName = pending.TargetSummaryText,
-                            TaskName = pending.QueueTask?.ClassName,
+                            TaskName = pending.QueueTaskName,
                             StartedAt = now,
                             EndedAt = now,
                             Status = RunHistoryItemStatus.Cancelled,
@@ -1027,7 +1027,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         ScriptId = script.Id,
                         ScriptName = script.Name,
                         TargetName = script.TargetSummaryText,
-                        TaskName = script.QueueTask?.ClassName,
+                        TaskName = script.QueueTaskName,
                         StartedAt = now,
                         EndedAt = now,
                         Status = RunHistoryItemStatus.Failed,
@@ -1050,7 +1050,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         ScriptId = script.Id,
                         ScriptName = script.Name,
                         TargetName = Loc.Get("Main_TargetUnselected"),
-                        TaskName = script.QueueTask?.ClassName,
+                        TaskName = script.QueueTaskName,
                         StartedAt = now,
                         EndedAt = now,
                         Status = RunHistoryItemStatus.Failed,
@@ -1061,19 +1061,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
 
                 var task = script.QueueTask;
+                var instance = script.QueueInstance;
                 var resize = script.QueueResize;
-                var taskText = task is null ? string.Empty
-                    : resize is null ? Loc.Format("Main_QueueTaskPart", task.ClassName) : Loc.Format("Main_QueueTaskResizePart", task.ClassName, resize);
-                // ok-script: run the chosen task in console mode and exit when it is done.
-                var arguments = task is null ? null : OkScriptTaskService.AppendTaskArguments(script.Manifest.Arguments, task, resize);
+                var taskText = task is not null
+                    ? resize is null ? Loc.Format("Main_QueueTaskPart", task.ClassName) : Loc.Format("Main_QueueTaskResizePart", task.ClassName, resize)
+                    : instance is not null ? Loc.Format("Main_QueueTaskPart", instance) : string.Empty;
                 // Other projects may name a separate unattended command line for the queue (三月七: main).
                 var runManifest = task is null ? ManifestService.CreateQueueRunManifest(script.Manifest) : script.Manifest;
+                // ok-script: run the chosen task in console mode and exit when it is done.
+                // MaaFramework (MXU / MFAAvalonia): run the chosen instance instead of the auto-run one.
+                var arguments = task is not null
+                    ? OkScriptTaskService.AppendTaskArguments(script.Manifest.Arguments, task, resize)
+                    : instance is not null ? MaaInstanceService.AppendInstanceArgument(runManifest.Arguments, instance) : null;
 
                 script.QueueStatus = QueueItemStatus.Running;
                 script.RunState = ScriptRunState.Running;
                 // Optional "project started" push (off by default); not awaited so the run is not delayed.
                 _ = _notificationService.NotifyProjectStartAsync(
-                    script.Name, script.TargetSummaryText, task?.ClassName, isQueueRun: !single, DateTimeOffset.Now);
+                    script.Name, script.TargetSummaryText, script.QueueTaskName, isQueueRun: !single, DateTimeOffset.Now);
 
                 var scriptFailed = false;
                 var scriptCancelled = false;

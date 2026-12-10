@@ -81,6 +81,7 @@ internal static partial class Translations
         ["Scripts_BannerCountWithWarnings"] = "已新增 {0} 個專案，載入設定時發現 {1} 條警告。",
         ["Scripts_QueueToggleTooltip"] = "切換是否將此專案加入執行佇列",
         ["Scripts_QueueTaskTooltip"] = "佇列中執行的任務",
+        ["Scripts_QueueInstanceTooltip"] = "要執行的實例（在該軟體中儲存的實例）；預設執行軟體中設定為自動執行的實例",
         ["Scripts_ResolutionTooltip"] = "執行任務前調整遊戲解析度",
         ["Scripts_SessionModeTooltip"] = "選擇執行工作階段模式",
         ["Scripts_DesktopSessionSingle"] = "遊戲 PC 端（非模擬器，單選）",
@@ -107,6 +108,7 @@ internal static partial class Translations
         ["Scripts_GetCdkLink"] = "還沒有 CDK？前往 Mirror醬 取得",
         ["Scripts_QueueNotQueued"] = "不執行",
         ["Scripts_QueueRunProject"] = "執行",
+        ["Scripts_QueueDefaultInstance"] = "預設（自動執行的實例）",
         ["Scripts_NoResize"] = "不調整解析度",
         ["Scripts_TargetSelect"] = "選擇執行目標",
         ["Scripts_TargetNone"] = "尚未選擇執行目標",

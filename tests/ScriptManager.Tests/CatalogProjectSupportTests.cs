@@ -112,6 +112,14 @@ public sealed class CatalogProjectSupportTests : IDisposable
     }
 
     [Fact]
+    public void MxuProjects_CanRunASavedInstance()
+    {
+        var catalog = LoadCatalog();
+        foreach (var id in new[] { "maafgo", "maaend", "m9a", "maapetit" })
+            Assert.True(MaaInstanceService.SupportsInstances(catalog.Single(m => m.Id == id)), id);
+    }
+
+    [Fact]
     public void MaaFgo_DownloadsWinX64MxuArchive_AndAutoStartsOnMainDesktop()
     {
         var maaFgo = LoadCatalog().Single(m => m.Id == "maafgo");

@@ -81,6 +81,7 @@ internal static partial class Translations
         ["Scripts_BannerCountWithWarnings"] = "{0} project(s) added ({1} manifest warning(s)).",
         ["Scripts_QueueToggleTooltip"] = "Toggle whether this project runs in the queue",
         ["Scripts_QueueTaskTooltip"] = "Task to run in queue",
+        ["Scripts_QueueInstanceTooltip"] = "Instance to run: one saved in the app. Default runs the instance the app is set to auto-run",
         ["Scripts_ResolutionTooltip"] = "Resize game window before running the task",
         ["Scripts_SessionModeTooltip"] = "Select execution session mode",
         ["Scripts_DesktopSessionSingle"] = "PC Client (not emulator, single choice)",
@@ -107,6 +108,7 @@ internal static partial class Translations
         ["Scripts_GetCdkLink"] = "No CDK yet? Get one at MirrorChyan",
         ["Scripts_QueueNotQueued"] = "Skip",
         ["Scripts_QueueRunProject"] = "Run",
+        ["Scripts_QueueDefaultInstance"] = "Default (auto-run instance)",
         ["Scripts_NoResize"] = "Don't resize",
         ["Scripts_TargetSelect"] = "Select targets",
         ["Scripts_TargetNone"] = "No targets selected",

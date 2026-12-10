@@ -81,6 +81,7 @@ internal static partial class Translations
         ["Scripts_BannerCountWithWarnings"] = "已添加 {0} 个项目，配置加载时发现 {1} 条警告。",
         ["Scripts_QueueToggleTooltip"] = "切换是否将此项目加入执行队列",
         ["Scripts_QueueTaskTooltip"] = "队列中执行的任务",
+        ["Scripts_QueueInstanceTooltip"] = "要执行的实例（在该软件中保存的实例）；默认执行软件中设置为自动执行的实例",
         ["Scripts_ResolutionTooltip"] = "执行任务前调整游戏分辨率",
         ["Scripts_SessionModeTooltip"] = "选择运行会话模式",
         ["Scripts_DesktopSessionSingle"] = "游戏 PC 端（非模拟器，单选）",
@@ -107,6 +108,7 @@ internal static partial class Translations
         ["Scripts_GetCdkLink"] = "还没有 CDK？前往 Mirror酱 获取",
         ["Scripts_QueueNotQueued"] = "不执行",
         ["Scripts_QueueRunProject"] = "执行",
+        ["Scripts_QueueDefaultInstance"] = "默认（自动执行的实例）",
         ["Scripts_NoResize"] = "不调整分辨率",
         ["Scripts_TargetSelect"] = "选择运行目标",
         ["Scripts_TargetNone"] = "尚未选择运行目标",
