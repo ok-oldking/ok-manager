@@ -235,6 +235,15 @@ internal static partial class Translations
         ["Queue_Title"] = "執行佇列",
         ["Scripts_RunAlone"] = "開啟",
         ["Scripts_RunAloneTip"] = "僅開啟{0}，不執行任務",
+        ["Scripts_RunTasks"] = "執行",
+        ["Scripts_RunTasksTip"] = "按佇列設定單獨執行{0}的任務，完成後自動退出；執行期間無法開始佇列",
+        ["Scripts_InstallTip"] = "下載並安裝{0}",
+        ["Scripts_UpdateTip"] = "將{0}更新到最新版本",
+        ["Scripts_ReinstallTip"] = "重新下載並安裝{0}",
+        ["Scripts_StopTip"] = "停止{0}，結束它的所有處理程序",
+        ["Scripts_MoreTip"] = "更多：執行報告、首頁、編輯、移除",
+        ["Queue_StartBlockedTip"] = "有專案正在單獨執行，結束後才能開始佇列",
+        ["Queue_StopTip"] = "停止正在執行的專案，並取消佇列中剩餘的專案",
         ["Scripts_QueueTimeoutTooltip"] = "佇列執行逾時時間。逾時後終止該專案並繼續佇列。",
         ["Scripts_QueueTimeoutNoLimit"] = "不限時",
         ["Scripts_QueueTimeoutMinutes"] = "逾時 {0} 分鐘",

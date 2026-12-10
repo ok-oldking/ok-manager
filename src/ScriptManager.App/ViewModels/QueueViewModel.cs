@@ -78,7 +78,16 @@ public partial class QueueViewModel : ViewModelBase
     /// <summary>The status line is hidden while it only says the queue is idle: the start button says that already.</summary>
     public bool ShowQueueStatus => !string.IsNullOrEmpty(QueueStatusText) && QueueStatusText != Loc.Get("Queue_Idle");
 
-    public bool CanStartQueue => !IsQueueRunning && PendingCount > 0;
+    /// <summary>A project is running on its own from its card's Run button; the queue waits for it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartQueue))]
+    [NotifyPropertyChangedFor(nameof(StartButtonTooltip))]
+    private bool _isSingleRunActive;
+
+    /// <summary>Says why Start Queue is disabled while a project runs on its own.</summary>
+    public string StartButtonTooltip => Loc.Get(IsSingleRunActive ? "Queue_StartBlockedTip" : "Queue_StartTip");
+
+    public bool CanStartQueue => !IsQueueRunning && !IsSingleRunActive && PendingCount > 0;
 
     public string QueuedCountText => QueuedCount == 0
         ? Loc.Get("Queue_EmptyHint")
@@ -92,6 +101,7 @@ public partial class QueueViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(QueuedCountText));
         OnPropertyChanged(nameof(StopButtonText));
+        OnPropertyChanged(nameof(StartButtonTooltip));
         if (!IsQueueRunning)
         {
             QueueStatusText = Loc.Get("Queue_Idle");

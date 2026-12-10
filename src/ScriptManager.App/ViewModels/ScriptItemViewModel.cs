@@ -269,7 +269,10 @@ public partial class ScriptItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(RemoveButtonTooltip));
         OnPropertyChanged(nameof(VersionDisplay));
         OnPropertyChanged(nameof(InstallButtonText));
+        OnPropertyChanged(nameof(InstallButtonTooltip));
+        OnPropertyChanged(nameof(StopTooltip));
         OnPropertyChanged(nameof(RunAloneTooltip));
+        OnPropertyChanged(nameof(RunTasksTooltip));
         OnPropertyChanged(nameof(StatusBadgeText));
         OnPropertyChanged(nameof(QueueBadgeText));
         OnPropertyChanged(nameof(TargetSummaryText));
@@ -579,6 +582,7 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(VersionDisplay))]
     [NotifyPropertyChangedFor(nameof(HasUpdate))]
     [NotifyPropertyChangedFor(nameof(InstallButtonText))]
+    [NotifyPropertyChangedFor(nameof(InstallButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(ShowInstallButton))]
     [NotifyPropertyChangedFor(nameof(TitleVersion))]
     private string? _installedVersion;
@@ -587,6 +591,7 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(VersionDisplay))]
     [NotifyPropertyChangedFor(nameof(HasUpdate))]
     [NotifyPropertyChangedFor(nameof(InstallButtonText))]
+    [NotifyPropertyChangedFor(nameof(InstallButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(ShowInstallButton))]
     [NotifyPropertyChangedFor(nameof(TitleVersion))]
     private ReleaseInfo? _latestRelease;
@@ -594,6 +599,7 @@ public partial class ScriptItemViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(InstallButtonText))]
+    [NotifyPropertyChangedFor(nameof(InstallButtonTooltip))]
     [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
     [NotifyPropertyChangedFor(nameof(VersionDisplay))]
     [NotifyPropertyChangedFor(nameof(ShowInstallButton))]
@@ -610,6 +616,7 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsCardError))]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(CanStop))]
+    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
     [NotifyPropertyChangedFor(nameof(CanRemove))]
     [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
     [NotifyPropertyChangedFor(nameof(ShowStatusBadge))]
@@ -657,7 +664,25 @@ public partial class ScriptItemViewModel : ViewModelBase
         ? Loc.Get("Scripts_InstallBtn")
         : HasUpdate ? Loc.Get("Scripts_UpdateBtn") : Loc.Get("Scripts_ReinstallBtn");
 
+    public string InstallButtonTooltip => Loc.Format(
+        !IsInstalled ? "Scripts_InstallTip" : HasUpdate ? "Scripts_UpdateTip" : "Scripts_ReinstallTip", Name);
+
+    public string StopTooltip => Loc.Format("Scripts_StopTip", Name);
+
     public string RunAloneTooltip => Loc.Format("Scripts_RunAloneTip", Name);
+
+    public string RunTasksTooltip => Loc.Format("Scripts_RunTasksTip", Name);
+
+    /// <summary>
+    /// Running on its own with its queue settings (the card's Run button), not through 打开 or the queue.
+    /// The Run button then becomes its Stop button, so the 打开 slot does not show a second one.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
+    private bool _isSingleRun;
+
+    /// <summary>The 打开 slot turns into Stop while the project runs, except for a Run-button run.</summary>
+    public bool ShowOpenSlotStop => CanStop && !IsSingleRun;
 
     /// <summary>The install button only when there is something to do: install or update (not reinstall).</summary>
     public bool ShowInstallButton => CanDownload && (!IsInstalled || HasUpdate);

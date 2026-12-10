@@ -235,6 +235,15 @@ internal static partial class Translations
         ["Queue_Title"] = "执行队列",
         ["Scripts_RunAlone"] = "打开",
         ["Scripts_RunAloneTip"] = "仅打开{0}，不执行任务",
+        ["Scripts_RunTasks"] = "运行",
+        ["Scripts_RunTasksTip"] = "按队列设置单独运行{0}的任务，完成后自动退出；运行期间无法开始队列",
+        ["Scripts_InstallTip"] = "下载并安装{0}",
+        ["Scripts_UpdateTip"] = "将{0}更新到最新版本",
+        ["Scripts_ReinstallTip"] = "重新下载并安装{0}",
+        ["Scripts_StopTip"] = "停止{0}，结束它的所有进程",
+        ["Scripts_MoreTip"] = "更多：运行报告、主页、编辑、移除",
+        ["Queue_StartBlockedTip"] = "有项目正在单独运行，结束后才能开始队列",
+        ["Queue_StopTip"] = "停止正在运行的项目，并取消队列中剩余的项目",
         ["Scripts_QueueTimeoutTooltip"] = "队列运行超时时间。超时后终止该项目并继续队列。",
         ["Scripts_QueueTimeoutNoLimit"] = "不限时",
         ["Scripts_QueueTimeoutMinutes"] = "超时 {0} 分钟",

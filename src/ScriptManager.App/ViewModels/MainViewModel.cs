@@ -46,6 +46,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private CancellationTokenSource? _queueCts;
     private HashSet<string>? _activeQueueVisitedIds;
+
+    /// <summary>Set while RunQueueAsync runs a single project from its card's Run button.</summary>
+    private ScriptItemViewModel? _runOnly;
     private DispatcherTimer? _dayRolloverTimer;
     private DispatcherTimer? _autoRunTimer;
     private DateOnly _lastLogicalDate;
@@ -409,6 +412,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ScriptsVm.CheckUpdateHandler = CheckUpdateAsync;
         ScriptsVm.InstallOrUpdateHandler = InstallOrUpdateAsync;
         ScriptsVm.StartScriptHandler = StartScriptAsync;
+        ScriptsVm.RunTasksHandler = item => RunQueueAsync(isAutomatic: false, only: item);
         ScriptsVm.StopScriptHandler = StopScriptAsync;
         ScriptsVm.RefreshEmulatorsHandler = () => EmulatorVm.RefreshAsync();
         ScriptsVm.ValidateCdkHandler = async cdk =>
@@ -863,47 +867,90 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task StopScriptAsync(ScriptItemViewModel item)
     {
+        // A Run-button run goes through the queue runner: cancel it so it does not move on to the next target.
+        if (item.IsSingleRun)
+            _queueCts?.Cancel();
         item.RunState = ScriptRunState.Stopping;
         item.StatusMessage = Loc.Get("Main_StoppingProcessTree");
         await _coordinator.StopAsync(item.Id);
     }
 
     /// <param name="isAutomatic">Started by a schedule or on start-up rather than by the user.</param>
-    private async Task RunQueueAsync(bool isAutomatic)
+    /// <param name="only">
+    /// Run just this project, unattended with its queue settings (the card's Run button), whether or not it is
+    /// in the queue. Other projects, the queue status line, the power action and exit-after-queue are left alone.
+    /// </param>
+    private async Task RunQueueAsync(bool isAutomatic, ScriptItemViewModel? only = null)
     {
         if (QueueVm.IsQueueRunning) return;
+        if (QueueVm.IsSingleRunActive)
+        {
+            if (isAutomatic)
+                _logHub.LogInfo("system", "有项目正在单独运行，本次自动队列已跳过。", "队列");
+            return;
+        }
+        var single = only is not null;
+        if (single && !only!.CanStart) return;
         PowerCountdownVm.CancelIfActive();
 
-        // Initial check: projects whose queue toggle is on and have not completed yet, in card order,
-        // grouping child-session projects together once a child session is active so it is started at most once.
-        var allQueued = ScriptsVm.QueuedScripts;
-        if (allQueued.Count == 0) return;
-
-        var rawQueued = allQueued.Where(s => !s.IsQueueCompleted).ToList();
-        if (rawQueued.Count == 0)
-        {
-            QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
-            StatusBarText = QueueVm.QueueStatusText;
-            return;
-        }
-
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var initialQueued = GetRemainingQueuedScripts(visited, usedChildSession: false);
-        if (initialQueued.Count == 0)
+        IReadOnlyList<ScriptItemViewModel> initialQueued;
+        if (single)
         {
-            QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
-            StatusBarText = QueueVm.QueueStatusText;
-            return;
+            _runOnly = only;
+            initialQueued = GetRemainingQueuedScripts(visited, usedChildSession: false);
+            if (initialQueued.Count == 0)
+            {
+                _runOnly = null;
+                return;
+            }
+        }
+        else
+        {
+            // Initial check: projects whose queue toggle is on and have not completed yet, in card order,
+            // grouping child-session projects together once a child session is active so it is started at most once.
+            var allQueued = ScriptsVm.QueuedScripts;
+            if (allQueued.Count == 0) return;
+
+            var rawQueued = allQueued.Where(s => !s.IsQueueCompleted).ToList();
+            if (rawQueued.Count == 0)
+            {
+                QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
+                StatusBarText = QueueVm.QueueStatusText;
+                return;
+            }
+
+            initialQueued = GetRemainingQueuedScripts(visited, usedChildSession: false);
+            if (initialQueued.Count == 0)
+            {
+                QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
+                StatusBarText = QueueVm.QueueStatusText;
+                return;
+            }
+
+            if (!initialQueued.SequenceEqual(rawQueued))
+            {
+                var orderText = string.Join(" → ", initialQueued.Select(s => s.Name));
+                _logHub.LogInfo("system", $"已优先合并子会话项目以复用同一子会话，执行顺序：{orderText}", "队列");
+            }
         }
 
-        if (!initialQueued.SequenceEqual(rawQueued))
+        // A single run borrows the queue runner: put the queue status line and the project's badge back afterwards.
+        // Recording the run then updates the badge from today's history like any other run, so a successful single
+        // run counts as done for today and a stopped one leaves the project to the queue.
+        var originalQueueStatus = only?.QueueStatus;
+        var originalQueueStatusText = QueueVm.QueueStatusText;
+        if (single)
         {
-            var orderText = string.Join(" → ", initialQueued.Select(s => s.Name));
-            _logHub.LogInfo("system", $"已优先合并子会话项目以复用同一子会话，执行顺序：{orderText}", "队列");
+            QueueVm.IsSingleRunActive = true;
+            only!.IsSingleRun = true;
+            _logHub.LogInfo(only.Id, $"单独运行「{only.Name}」（按队列设置自动执行）。", "队列");
         }
-
-        _activeQueueVisitedIds = visited;
-        QueueVm.IsQueueRunning = true;
+        else
+        {
+            _activeQueueVisitedIds = visited;
+            QueueVm.IsQueueRunning = true;
+        }
         if (AppState.Scheduling.KeepAwakeWhileRunning)
             _queueKeepAwake ??= new KeepAwakeHold("queue");
         _queueCts = new CancellationTokenSource();
@@ -914,7 +961,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var queueStartedAt = DateTimeOffset.Now;
         var runItems = new List<RunHistoryItem>();
 
-        foreach (var script in ScriptsVm.Scripts)
+        foreach (var script in single ? Enumerable.Empty<ScriptItemViewModel>() : ScriptsVm.Scripts)
         {
             if (!script.IsQueueCompleted)
                 script.QueueStatus = null;
@@ -929,7 +976,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             await RunPreQueueAutoUpdatesAsync(initialQueued, ct);
-            QueueVm.QueueStatusText = Loc.Format("Main_QueueRunningCount", initialQueued.Count);
+            if (!single)
+                QueueVm.QueueStatusText = Loc.Format("Main_QueueRunningCount", initialQueued.Count);
 
             while (true)
             {
@@ -1228,6 +1276,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
             }
 
+            if (single)
+            {
+                StatusBarText = $"{only!.Name}: {only.StatusMessage}";
+                return;
+            }
+
             // Projects not reached after a stop (or left pending if disabled/completed concurrently).
             foreach (var script in ScriptsVm.Scripts.Where(s => s.QueueStatus == QueueItemStatus.Pending))
             {
@@ -1251,21 +1305,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             _activeQueueVisitedIds = null;
-            QueueVm.IsQueueRunning = false;
+            if (single)
+            {
+                _runOnly = null;
+                only!.IsSingleRun = false;
+                only.QueueStatus = originalQueueStatus;
+                QueueVm.QueueStatusText = originalQueueStatusText;
+                QueueVm.IsSingleRunActive = false;
+            }
+            else
+            {
+                QueueVm.IsQueueRunning = false;
+            }
             _queueCts?.Dispose();
             _queueCts = null;
 
             var scheduling = AppState.Scheduling;
-            var powerActionScheduled = !wasCancelled && runItems.Count > 0 &&
+            var powerActionScheduled = !single && !wasCancelled && runItems.Count > 0 &&
                 scheduling.PowerAction != PostQueuePowerAction.None &&
                 (isAutomatic || !scheduling.PowerActionOnlyAfterAutoRun);
-            var shouldExitOnSuccess = scheduling.ShouldExitAppAfterQueue(
+            var shouldExitOnSuccess = !single && scheduling.ShouldExitAppAfterQueue(
                 wasCancelled, failed, runItems.Count, powerActionScheduled);
 
             if (runItems.Count > 0)
             {
                 await RecordRunHistoryAsync(
-                    isQueueRun: true,
+                    isQueueRun: !single,
                     queueStartedAt,
                     DateTimeOffset.Now,
                     wasCancelled,
@@ -1276,7 +1341,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _queueKeepAwake?.Dispose();
             _queueKeepAwake = null;
 
-            if (!wasCancelled && runItems.Count > 0)
+            if (!single && !wasCancelled && runItems.Count > 0)
             {
                 var completedLogicalDate = QueueAutoRunScheduler.FormatLogicalDate(
                     DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour));
@@ -1462,7 +1527,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         return QueueExecutionOrder.SelectRemaining(
             ScriptsVm.Scripts,
-            s => s.IsInQueue && !s.IsQueueCompleted && !visited.Contains(s.Id),
+            _runOnly is { } only
+                ? s => ReferenceEquals(s, only) && !visited.Contains(s.Id)
+                : s => s.IsInQueue && !s.IsQueueCompleted && !visited.Contains(s.Id),
             s => s.CanStart && HasChildSessionTarget(s),
             childSessionActive);
     }

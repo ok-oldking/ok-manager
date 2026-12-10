@@ -43,7 +43,8 @@
                                 Command="{Binding StartQueueCommand}"
                                 IsEnabled="{Binding CanStartQueue}"
                                 IsVisible="{Binding !IsQueueRunning}"
-                                ToolTip.Tip="{Binding [Queue_StartTip], Source={x:Static loc:Loc.Instance}}">
+                                ToolTip.ShowOnDisabled="True"
+                                ToolTip.Tip="{Binding StartButtonTooltip}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="&#x25B6;" FontSize="13" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding [Queue_StartBtn], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
@@ -53,7 +54,8 @@
                                 HorizontalAlignment="Stretch"
                                 Command="{Binding StopQueueCommand}"
                                 IsEnabled="{Binding CanStopQueue}"
-                                IsVisible="{Binding IsQueueRunning}">
+                                IsVisible="{Binding IsQueueRunning}"
+                                ToolTip.Tip="{Binding [Queue_StopTip], Source={x:Static loc:Loc.Instance}}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="&#x25A0;" FontSize="13" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding StopButtonText}" VerticalAlignment="Center" />

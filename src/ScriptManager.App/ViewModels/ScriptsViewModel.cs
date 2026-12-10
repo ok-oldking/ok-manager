@@ -159,6 +159,7 @@ public partial class ScriptsViewModel : ViewModelBase
     public Func<ScriptItemViewModel, Task>? CheckUpdateHandler { get; set; }
     public Func<ScriptItemViewModel, Task<InstallResult>>? InstallOrUpdateHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? StartScriptHandler { get; set; }
+    public Func<ScriptItemViewModel, Task>? RunTasksHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? StopScriptHandler { get; set; }
     public Func<Task>? RefreshEmulatorsHandler { get; set; }
 
@@ -850,6 +851,16 @@ public partial class ScriptsViewModel : ViewModelBase
         if (item is not null && StartScriptHandler is not null)
         {
             await StartScriptHandler(item);
+        }
+    }
+
+    /// <summary>Runs one project unattended with its queue settings, as the queue would.</summary>
+    [RelayCommand]
+    private async Task RunTasksAsync(ScriptItemViewModel? item)
+    {
+        if (item is not null && RunTasksHandler is not null)
+        {
+            await RunTasksHandler(item);
         }
     }
 

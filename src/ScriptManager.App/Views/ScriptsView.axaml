@@ -144,11 +144,13 @@
                                                     IsVisible="{Binding ShowInstallButton}"
                                                     Classes.accent="{Binding HasUpdate}"
                                                     Padding="10,4" FontSize="12"
+                                                    ToolTip.Tip="{Binding InstallButtonTooltip}"
                                                     Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).InstallOrUpdateCommand}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding !IsBusy}" />
                                             <Button Classes="ghost"
-                                                    IsVisible="{Binding CanStop}"
+                                                    IsVisible="{Binding ShowOpenSlotStop}"
+                                                    ToolTip.Tip="{Binding StopTooltip}"
                                                     Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StopScriptCommand}"
                                                     CommandParameter="{Binding}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -157,8 +159,9 @@
                                                 </StackPanel>
                                             </Button>
                                             <Button Classes="ghost"
-                                                    IsVisible="{Binding !CanStop}"
+                                                    IsVisible="{Binding !ShowOpenSlotStop}"
                                                     IsEnabled="{Binding CanStart}"
+                                                    ToolTip.ShowOnDisabled="True"
                                                     ToolTip.Tip="{Binding RunAloneTooltip}"
                                                     Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StartScriptCommand}"
                                                     CommandParameter="{Binding}">
@@ -167,24 +170,54 @@
                                                     <TextBlock Text="{Binding [Scripts_RunAlone], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <!-- Always shown, so the card buttons line up; disabled until the first report. -->
-                                            <Button Classes="ghost"
-                                                    IsEnabled="{Binding HasReport}"
-                                                    ToolTip.ShowOnDisabled="True"
-                                                    ToolTip.Tip="{Binding ReportTooltip}"
-                                                    Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).OpenReportCommand}"
-                                                    CommandParameter="{Binding}">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <PathIcon Width="13" Height="13" Data="{StaticResource ReportIcon}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding [Scripts_RunReport], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
+                                            <!-- Run this project on its own, unattended with its queue settings; hidden while the queue runs.
+                                                 It turns into Stop for its own run. -->
+                                            <Panel IsVisible="{Binding !$parent[UserControl].((vm:ScriptsViewModel)DataContext).Queue.IsQueueRunning}">
+                                                <Button Classes="ghost"
+                                                        IsVisible="{Binding IsSingleRun}"
+                                                        IsEnabled="{Binding CanStop}"
+                                                        ToolTip.Tip="{Binding StopTooltip}"
+                                                        Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StopScriptCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="&#x25A0;" FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding [Common_Stop], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="ghost"
+                                                        IsVisible="{Binding !IsSingleRun}"
+                                                        ToolTip.ShowOnDisabled="True"
+                                                        ToolTip.Tip="{Binding RunTasksTooltip}"
+                                                        Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).RunTasksCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Button.IsEnabled>
+                                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                            <Binding Path="CanStart" />
+                                                            <Binding Path="!$parent[UserControl].((vm:ScriptsViewModel)DataContext).Queue.IsSingleRunActive" />
+                                                        </MultiBinding>
+                                                    </Button.IsEnabled>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="&#x25B6;" FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding [Scripts_RunTasks], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Panel>
                                             <Button Classes="ghost icon"
                                                     AutomationProperties.Name="{Binding [Scripts_More], Source={x:Static loc:Loc.Instance}}"
-                                                    ToolTip.Tip="{Binding [Scripts_More], Source={x:Static loc:Loc.Instance}}">
+                                                    ToolTip.Tip="{Binding [Scripts_MoreTip], Source={x:Static loc:Loc.Instance}}">
                                                 <PathIcon Width="15" Height="15" Data="{StaticResource MoreIcon}" />
                                                 <Button.Flyout>
                                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Header="{Binding [Scripts_RunReport], Source={x:Static loc:Loc.Instance}}"
+                                                                  IsEnabled="{Binding HasReport}"
+                                                                  ToolTip.ShowOnDisabled="True"
+                                                                  ToolTip.Tip="{Binding ReportTooltip}"
+                                                                  Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).OpenReportCommand}"
+                                                                  CommandParameter="{Binding}">
+                                                            <MenuItem.Icon>
+                                                                <PathIcon Width="14" Height="14" Data="{StaticResource ReportIcon}" />
+                                                            </MenuItem.Icon>
+                                                        </MenuItem>
                                                         <MenuItem Header="{Binding [Custom_Edit], Source={x:Static loc:Loc.Instance}}"
                                                                   IsVisible="{Binding IsCustom}"
                                                                   IsEnabled="{Binding CanRemove}"

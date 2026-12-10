@@ -235,6 +235,15 @@ internal static partial class Translations
         ["Queue_Title"] = "Run Queue",
         ["Scripts_RunAlone"] = "Open",
         ["Scripts_RunAloneTip"] = "Open {0} only, without running tasks",
+        ["Scripts_RunTasks"] = "Run",
+        ["Scripts_RunTasksTip"] = "Run the queue tasks of {0} on its own, unattended, and exit when done. Start Queue is unavailable while it runs",
+        ["Scripts_InstallTip"] = "Download and install {0}",
+        ["Scripts_UpdateTip"] = "Update {0} to the latest version",
+        ["Scripts_ReinstallTip"] = "Download and reinstall {0}",
+        ["Scripts_StopTip"] = "Stop {0} and end all of its processes",
+        ["Scripts_MoreTip"] = "More: run report, homepage, edit, remove",
+        ["Queue_StartBlockedTip"] = "A project is running on its own. Start Queue is available again when it finishes",
+        ["Queue_StopTip"] = "Stop the running project and cancel the rest of the queue",
         ["Scripts_QueueTimeoutTooltip"] = "Queue run timeout. On timeout the project is terminated and the queue continues.",
         ["Scripts_QueueTimeoutNoLimit"] = "No timeout",
         ["Scripts_QueueTimeoutMinutes"] = "Timeout: {0} min",
