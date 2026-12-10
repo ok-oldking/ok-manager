@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.36 (2026-12-10)
+- Child Session: automatically switches oversized windowed games (such as 1080p windowed Genshin Impact in a 1080p Child Session, where the title bar and borders overflow the screen) to borderless windowed at `(0, 0)` so screen capture and automation work reliably.
+
 ## v0.1.35 (2026-12-10)
 - Child Session preview: redesigned with a unified dark custom title bar, smooth aspect-ratio-preserving scaling (including high-DPI upscaling without grey borders), a Full Screen button, and a YouTube-style top-center hover pill to exit full screen (#17).
 - Child Session: suppressed `ClickToDo.exe` during logon and auto-dismissed Windows 11 `SystemApps` access-denied error popups inside the Child Session so they cannot obstruct games or scripts.
