@@ -27,9 +27,10 @@
 | 棕色尘埃2 | [OK-BD2](https://github.com/GodRaymond233/ok-bd2) | 卡厄思梦境 | [OK-KES](https://github.com/baoxin1100/ok-kes) |
 | 星痕共鸣 | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) | 阴阳师 | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 | 无限暖暖 | [奇想盒](https://github.com/nikkigallery/Whimbox) | 战双帕弥什 | [MAA_Punish](https://github.com/overflow65537/MAA_Punish) |
-| 星布谷地 | [MaaPetit](https://github.com/architect9331/MaaPetit) | 任意游戏 | [自定义脚本](getting-started.md#custom-script) |
+| 星布谷地 | [MaaPetit](https://github.com/architect9331/MaaPetit) | 命运-冠位指定 | [MaaFgo](https://github.com/xlxyvergil/MaaFgo) |
+| 任意游戏 | [自定义脚本](getting-started.md#custom-script) | | |
 
-除 M9A、NIKKEAutoScript、ALAS 与 BAAH 外，其余项目都支持在子会话中运行；MAA 与 MAA_Punish 在子会话中运行的是对应的 PC 端。
+除 M9A、MaaFgo、NIKKEAutoScript、ALAS 与 BAAH 外，其余项目都支持在子会话中运行；MAA 与 MAA_Punish 在子会话中运行的是对应的 PC 端。
 
 列表里没有你的脚本？可以[添加自定义脚本](getting-started.md#custom-script)。
 

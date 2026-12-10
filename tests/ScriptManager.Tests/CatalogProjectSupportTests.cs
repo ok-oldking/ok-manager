@@ -110,6 +110,35 @@ public sealed class CatalogProjectSupportTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaPetit.Icon!)));
     }
 
+    [Fact]
+    public void MaaFgo_DownloadsWinX64MxuArchive_AndAutoStartsOnMainDesktop()
+    {
+        var maaFgo = LoadCatalog().Single(m => m.Id == "maafgo");
+
+        var sources = maaFgo.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.MirrorChyan, DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("MaaFgo", sources[0].ResourceId);
+        Assert.Equal("win", sources[0].Os);
+        Assert.Equal("x86_64", sources[0].Arch);
+        Assert.Equal("xlxyvergil/MaaFgo", sources[1].Repo);
+
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "MaaFGO-android-arm64-v8a-v2.0.47.apk" },
+            new() { Name = "MaaFGO-android-x86_64-v2.0.47.apk" },
+            new() { Name = "MaaFGO-SupportCE-DLC-v2.0.47.zip" },
+            new() { Name = "MaaFgo-win-x86_64-v2.0.47-MXU.zip" }
+        };
+        Assert.Equal("MaaFgo-win-x86_64-v2.0.47-MXU.zip", GitHubReleaseService.SelectBestAsset(assets, sources[1].AssetPattern)!.Name);
+
+        Assert.Equal("MaaFgo.exe", maaFgo.Executable);
+        var queued = ManifestService.CreateQueueRunManifest(maaFgo);
+        Assert.Equal("--autostart --quit-after-run", queued.Arguments);
+        Assert.False(maaFgo.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, maaFgo.DefaultSessionMode);
+        Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaFgo.Icon!)));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempRoot, recursive: true); } catch { }
