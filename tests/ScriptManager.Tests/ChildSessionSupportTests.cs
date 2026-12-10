@@ -318,4 +318,18 @@ public sealed class ChildSessionSupportTests
         Assert.False(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
             new System.Drawing.Point(960, 10), screen, overlay, currentlyVisible: true, isHostForeground: false, elapsedSinceLeftMs: 0));
     }
+
+    [Theory]
+    [InlineData("#32770", @"C:\WINDOWS\SystemApps\MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy\ClickToDo.exe", true)]
+    [InlineData("#32770", @"C:\Windows\SystemApps\MicrosoftWindows.Client.AIX_cw5n1h2txyewy\AIXHost.exe", true)]
+    [InlineData("#32770", @"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost.exe", true)]
+    [InlineData("#32770", @"C:\Program Files\Game\game.exe", false)]
+    [InlineData("#32770", @"OK-Manager", false)]
+    [InlineData("#32770", @"C:\Windows\SystemApps\MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy\readme.txt", false)]
+    [InlineData("CabinetWClass", @"C:\Windows\SystemApps\MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy\ClickToDo.exe", false)]
+    [InlineData("#32770", "", false)]
+    public void IsSystemAppsLaunchErrorDialog_MatchesOnlySystemAppsExeDialogs(string className, string title, bool expected)
+    {
+        Assert.Equal(expected, SystemAppsErrorDialogDismisser.IsSystemAppsLaunchErrorDialog(className, title, @"C:\Windows"));
+    }
 }

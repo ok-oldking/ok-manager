@@ -15,6 +15,7 @@ public sealed class StartupAppsLogonGuard : IDisposable
 
     public const string DefaultBackupPath = @"Software\OK-Manager\StartupGuard";
     private const string PolicyPath = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    private const string ClickToDoPolicyPath = @"Software\Microsoft\Windows\Shell\ClickToDo";
     private const string ApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
 
     private static readonly object Gate = new();
@@ -195,7 +196,9 @@ public sealed class StartupAppsLogonGuard : IDisposable
         var overrides = new List<Override>
         {
             new(RegistryHive.CurrentUser, PolicyPath, "DisableCurrentUserRun", 1),
-            new(RegistryHive.LocalMachine, PolicyPath, "DisableLocalMachineRun", 1)
+            new(RegistryHive.LocalMachine, PolicyPath, "DisableLocalMachineRun", 1),
+            // Prevent Windows 11 CoreAI ClickToDo.exe from failing with an access-denied popup in the Child Session.
+            new(RegistryHive.CurrentUser, ClickToDoPolicyPath, "DisableClickToDo", 1)
         };
         AddStartupFolder(overrides, RegistryHive.CurrentUser, Environment.SpecialFolder.Startup);
         AddStartupFolder(overrides, RegistryHive.LocalMachine, Environment.SpecialFolder.CommonStartup);

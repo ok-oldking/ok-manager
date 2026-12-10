@@ -48,6 +48,7 @@ internal static class Program
         try
         {
             await SendPongAsync(cts.Token).ConfigureAwait(false);
+            _ = Task.Run(() => RunSystemAppsDialogDismisserLoopAsync(cts.Token), cts.Token);
 
             while (!cts.IsCancellationRequested && client.IsConnected)
             {
@@ -446,6 +447,36 @@ internal static class Program
         finally
         {
             WriteLock.Release();
+        }
+    }
+
+    private static async Task RunSystemAppsDialogDismisserLoopAsync(CancellationToken ct)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                SystemAppsErrorDialogDismisser.DismissVisibleDialogs();
+            }
+            catch
+            {
+                // Best-effort cleanup; never interrupt the agent.
+            }
+
+            try
+            {
+                // Poll every 1s during initial logon when Windows launches shell extensions,
+                // then every 5s in case AIXHost retries after its cooldown.
+                var delay = (DateTimeOffset.UtcNow - startedAt) < TimeSpan.FromMinutes(3)
+                    ? TimeSpan.FromSeconds(1)
+                    : TimeSpan.FromSeconds(5);
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
     }
 
