@@ -8,6 +8,9 @@ namespace ScriptManager.App.Services;
 
 public sealed class ChildSessionController : IChildSessionController, IDisposable
 {
+    /// <summary>How long the agent may take to connect back over the named pipe after its launch was queued.</summary>
+    private static readonly TimeSpan AgentConnectTimeout = TimeSpan.FromSeconds(60);
+
     private readonly AppPaths _paths;
     private readonly LogHubService _logs;
     private readonly ChildSessionEnvironmentService _envService;
@@ -247,10 +250,15 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
             _logs.LogInfo("child-session", launchResult.Message, "子会话");
 
-            var connected = await _pipeHost.WaitForAgentAsync(TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+            // The one-shot SYSTEM task only queues the agent launch; on a busy machine the agent process
+            // itself can start 20+ seconds later, so give it time (the wait returns as soon as it connects).
+            var waitSeconds = (int)AgentConnectTimeout.TotalSeconds;
+            _logs.LogInfo("child-session", $"正在等待子会话代理通过命名管道连接（最长 {waitSeconds} 秒）...", "子会话");
+            var connected = await _pipeHost.WaitForAgentAsync(AgentConnectTimeout, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (!connected)
             {
-                throw new TimeoutException("子会话代理已启动，但在超时时间内未通过命名管道连接回主程序。");
+                throw new TimeoutException($"子会话代理已启动，但在 {waitSeconds} 秒内未通过命名管道连接回主程序。");
             }
         }
         catch
