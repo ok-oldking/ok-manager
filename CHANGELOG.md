@@ -3,6 +3,13 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.35 (2026-12-10)
+- Child Session preview: redesigned with a unified dark custom title bar, smooth aspect-ratio-preserving scaling (including high-DPI upscaling without grey borders), a Full Screen button, and a YouTube-style top-center hover pill to exit full screen (#17).
+- Child Session: suppressed `ClickToDo.exe` during logon and auto-dismissed Windows 11 `SystemApps` access-denied error popups inside the Child Session so they cannot obstruct games or scripts.
+- Child Session credentials: added an encrypted local DPAPI fallback when Windows Credential Manager fails to save (e.g. error 1312 under Task Scheduler auto-start), preventing repeated password prompts.
+- Scheduling: added an "Exit OK-Manager after the queue succeeds" toggle (off by default) under "After the queue finishes".
+- Queue timeout: added a 12-hour (720 min) preset for long overnight runs (#36).
+
 ## v0.1.34 (2026-12-09)
 - Added a per-project "Auto-update" option on queued updatable projects to automatically check and update them before the queue runs.
 - Changed per-project queue timeout to a preset dropdown (15 min to 6 hr or no timeout), defaulting to 1 hour.
