@@ -2,8 +2,12 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using ScriptManager.Core.Localization;
@@ -62,6 +66,7 @@ public sealed class RdpChildSessionHost : IDisposable
             {
                 // A blank password saved while the policy was off no longer works: drop it.
                 TryDeleteGenericCredential(ManagedLoopbackCredentialTarget);
+                TryDeleteFallbackLoopbackCredential();
                 throw new BlankPasswordBlockedException();
             }
 
@@ -416,7 +421,15 @@ public sealed class RdpChildSessionHost : IDisposable
     private static extern byte GetUserNameExW(int nameFormat, System.Text.StringBuilder lpNameBuffer, ref uint nSize);
 
     private const string ManagedLoopbackCredentialTarget = "ok-script/child-session/localhost";
+    private const string FallbackLoopbackCredentialTarget = "local-dpapi-fallback";
     private static readonly string[] SavedLoopbackCredentialTargets = ["TERMSRV/localhost", ManagedLoopbackCredentialTarget];
+    private static readonly byte[] FallbackDpapiEntropy = Encoding.UTF8.GetBytes("OK-Manager.ChildSession.Loopback.v1");
+
+    private static string DefaultFallbackCredentialFilePath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OK-Manager",
+            "child-session-cred.bin");
 
     /// <summary>
     /// True when Windows only allows blank-password local accounts to sign in at the console
@@ -471,6 +484,12 @@ public sealed class RdpChildSessionHost : IDisposable
                 matchedTarget = target;
                 return true;
             }
+        }
+
+        if (TryReadFallbackLoopbackCredential(out userName, out password))
+        {
+            matchedTarget = FallbackLoopbackCredentialTarget;
+            return true;
         }
 
         userName = string.Empty;
@@ -656,6 +675,234 @@ public sealed class RdpChildSessionHost : IDisposable
         const uint CRED_TYPE_GENERIC = 1;
         return CredDeleteW(target, CRED_TYPE_GENERIC, 0);
     }
+
+    /// <summary>
+    /// Saves the loopback credential encrypted with LocalMachine DPAPI (with app-specific entropy
+    /// and a user-only NTFS ACL) when Windows Credential Manager (CredWriteW) fails, e.g. error 1312
+    /// (ERROR_NO_SUCH_LOGON_SESSION) under Task Scheduler or restricted elevated tokens.
+    /// </summary>
+    public static bool TryWriteFallbackLoopbackCredential(string userName, string password, string? filePath = null)
+    {
+        if (string.IsNullOrWhiteSpace(userName) || password is null)
+            return false;
+
+        var path = string.IsNullOrWhiteSpace(filePath) ? DefaultFallbackCredentialFilePath : filePath;
+        byte[]? plainBytes = null;
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            plainBytes = JsonSerializer.SerializeToUtf8Bytes(new FallbackCredentialPayload(userName, password));
+            var encrypted = ProtectLocalMachine(plainBytes, FallbackDpapiEntropy);
+            if (encrypted is null)
+                return false;
+
+            File.WriteAllBytes(path, encrypted);
+            TryRestrictFileToCurrentUserAndAdmins(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (plainBytes is not null)
+                Array.Clear(plainBytes);
+        }
+    }
+
+    public static bool TryReadFallbackLoopbackCredential(out string userName, out string password, string? filePath = null)
+    {
+        userName = string.Empty;
+        password = string.Empty;
+
+        var path = string.IsNullOrWhiteSpace(filePath) ? DefaultFallbackCredentialFilePath : filePath;
+        if (!File.Exists(path))
+            return false;
+
+        byte[]? plainBytes = null;
+        try
+        {
+            var encrypted = File.ReadAllBytes(path);
+            plainBytes = UnprotectLocalMachine(encrypted, FallbackDpapiEntropy);
+            if (plainBytes is null)
+                return false;
+
+            var payload = JsonSerializer.Deserialize<FallbackCredentialPayload>(plainBytes);
+            if (payload is null || string.IsNullOrWhiteSpace(payload.UserName) || payload.Password is null)
+                return false;
+
+            userName = payload.UserName;
+            password = payload.Password;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (plainBytes is not null)
+                Array.Clear(plainBytes);
+        }
+    }
+
+    public static bool TryDeleteFallbackLoopbackCredential(string? filePath = null)
+    {
+        var path = string.IsNullOrWhiteSpace(filePath) ? DefaultFallbackCredentialFilePath : filePath;
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+            File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private sealed record FallbackCredentialPayload(string UserName, string Password);
+
+    private static void TryRestrictFileToCurrentUserAndAdmins(string path)
+    {
+        try
+        {
+            var fileInfo = new FileInfo(path);
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+            var currentUserSid = WindowsIdentity.GetCurrent().User;
+            if (currentUserSid is not null)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(
+                    currentUserSid,
+                    FileSystemRights.FullControl,
+                    AccessControlType.Allow));
+            }
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                FileSystemRights.FullControl,
+                AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                FileSystemRights.FullControl,
+                AccessControlType.Allow));
+
+            fileInfo.SetAccessControl(security);
+        }
+        catch
+        {
+            // Best-effort ACL tightening; file already resides inside the user's LocalAppData profile.
+        }
+    }
+
+    private static byte[]? ProtectLocalMachine(byte[] data, byte[] entropy)
+    {
+        const uint CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+        const uint CRYPTPROTECT_LOCAL_MACHINE = 0x4;
+
+        var dataPtr = Marshal.AllocHGlobal(Math.Max(data.Length, 1));
+        var entropyPtr = Marshal.AllocHGlobal(Math.Max(entropy.Length, 1));
+        var outBlob = new DATA_BLOB();
+        try
+        {
+            if (data.Length > 0) Marshal.Copy(data, 0, dataPtr, data.Length);
+            if (entropy.Length > 0) Marshal.Copy(entropy, 0, entropyPtr, entropy.Length);
+
+            var inBlob = new DATA_BLOB { cbData = (uint)data.Length, pbData = dataPtr };
+            var entBlob = new DATA_BLOB { cbData = (uint)entropy.Length, pbData = entropyPtr };
+            if (!CryptProtectData(ref inBlob, null, ref entBlob, IntPtr.Zero, IntPtr.Zero,
+                    CRYPTPROTECT_UI_FORBIDDEN | CRYPTPROTECT_LOCAL_MACHINE, out outBlob) ||
+                outBlob.pbData == IntPtr.Zero || outBlob.cbData == 0)
+            {
+                return null;
+            }
+
+            var result = new byte[outBlob.cbData];
+            Marshal.Copy(outBlob.pbData, result, 0, result.Length);
+            return result;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(dataPtr);
+            Marshal.FreeHGlobal(entropyPtr);
+            if (outBlob.pbData != IntPtr.Zero)
+                _ = LocalFree(outBlob.pbData);
+        }
+    }
+
+    private static byte[]? UnprotectLocalMachine(byte[] encrypted, byte[] entropy)
+    {
+        const uint CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+
+        var dataPtr = Marshal.AllocHGlobal(Math.Max(encrypted.Length, 1));
+        var entropyPtr = Marshal.AllocHGlobal(Math.Max(entropy.Length, 1));
+        var outBlob = new DATA_BLOB();
+        try
+        {
+            if (encrypted.Length > 0) Marshal.Copy(encrypted, 0, dataPtr, encrypted.Length);
+            if (entropy.Length > 0) Marshal.Copy(entropy, 0, entropyPtr, entropy.Length);
+
+            var inBlob = new DATA_BLOB { cbData = (uint)encrypted.Length, pbData = dataPtr };
+            var entBlob = new DATA_BLOB { cbData = (uint)entropy.Length, pbData = entropyPtr };
+            if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, ref entBlob, IntPtr.Zero, IntPtr.Zero,
+                    CRYPTPROTECT_UI_FORBIDDEN, out outBlob) ||
+                outBlob.pbData == IntPtr.Zero || outBlob.cbData == 0)
+            {
+                return null;
+            }
+
+            var result = new byte[outBlob.cbData];
+            Marshal.Copy(outBlob.pbData, result, 0, result.Length);
+            return result;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(dataPtr);
+            Marshal.FreeHGlobal(entropyPtr);
+            if (outBlob.pbData != IntPtr.Zero)
+                _ = LocalFree(outBlob.pbData);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DATA_BLOB
+    {
+        public uint cbData;
+        public IntPtr pbData;
+    }
+
+    [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(
+        ref DATA_BLOB pDataIn,
+        string? szDataDescr,
+        ref DATA_BLOB pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        uint dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(
+        ref DATA_BLOB pDataIn,
+        IntPtr ppszDataDescr,
+        ref DATA_BLOB pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        uint dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr hMem);
 
     private static bool TryReadGenericCredential(string target, out string userName, out string password, bool allowEmptyPassword = false)
     {
@@ -1602,11 +1849,20 @@ public sealed class RdpChildSessionHost : IDisposable
                         _activeCredential = null;
                         if (TryWriteGenericCredential(ManagedLoopbackCredentialTarget, toSave.UserName, toSave.Password))
                         {
+                            TryDeleteFallbackLoopbackCredential();
                             DiagnosticLog?.Invoke($"已将本地子会话凭据保存到 Windows 凭据管理器（{ManagedLoopbackCredentialTarget}）。");
                         }
                         else
                         {
-                            DiagnosticLog?.Invoke($"保存本地子会话凭据失败 (错误码 {Marshal.GetLastWin32Error()})。");
+                            var err = Marshal.GetLastWin32Error();
+                            if (TryWriteFallbackLoopbackCredential(toSave.UserName, toSave.Password))
+                            {
+                                DiagnosticLog?.Invoke($"保存本地子会话凭据到 Windows 凭据管理器失败 (错误码 {err})，已回退到本地加密文件保存。");
+                            }
+                            else
+                            {
+                                DiagnosticLog?.Invoke($"保存本地子会话凭据失败 (错误码 {err})。");
+                            }
                         }
                     }
                     else
@@ -1721,6 +1977,13 @@ public sealed class RdpChildSessionHost : IDisposable
                         if (TryDeleteGenericCredential(ManagedLoopbackCredentialTarget))
                         {
                             DiagnosticLog?.Invoke($"已清除失效的本地子会话凭据（{ManagedLoopbackCredentialTarget}）。");
+                        }
+                    }
+                    else if (_activeCredential?.LoadedFromTarget == FallbackLoopbackCredentialTarget)
+                    {
+                        if (TryDeleteFallbackLoopbackCredential())
+                        {
+                            DiagnosticLog?.Invoke("已清除失效的本地加密子会话凭据。");
                         }
                     }
                     _activeCredential = null;

@@ -332,4 +332,42 @@ public sealed class ChildSessionSupportTests
     {
         Assert.Equal(expected, SystemAppsErrorDialogDismisser.IsSystemAppsLaunchErrorDialog(className, title, @"C:\Windows"));
     }
+
+    [Fact]
+    public void FallbackLoopbackCredential_RoundTripsEncryptedAndDeletesCleanly()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ok-manager-cred-test-{Guid.NewGuid():N}.bin");
+        try
+        {
+            Assert.False(RdpChildSessionHost.TryReadFallbackLoopbackCredential(out _, out _, tempFile));
+
+            Assert.True(RdpChildSessionHost.TryWriteFallbackLoopbackCredential(@"DESKTOP-TEST\alice", "s3cr3t!P@ss", tempFile));
+            Assert.True(File.Exists(tempFile));
+
+            // Ciphertext on disk must not contain the plaintext password.
+            var raw = File.ReadAllBytes(tempFile);
+            Assert.DoesNotContain("s3cr3t!P@ss", System.Text.Encoding.UTF8.GetString(raw));
+
+            Assert.True(RdpChildSessionHost.TryReadFallbackLoopbackCredential(out var user, out var pass, tempFile));
+            Assert.Equal(@"DESKTOP-TEST\alice", user);
+            Assert.Equal("s3cr3t!P@ss", pass);
+
+            // Blank password is also supported (for passwordless accounts when allowed).
+            Assert.True(RdpChildSessionHost.TryWriteFallbackLoopbackCredential(@"DESKTOP-TEST\bob", "", tempFile));
+            Assert.True(RdpChildSessionHost.TryReadFallbackLoopbackCredential(out user, out pass, tempFile));
+            Assert.Equal(@"DESKTOP-TEST\bob", user);
+            Assert.Equal("", pass);
+
+            // Corrupted file fails gracefully.
+            File.WriteAllBytes(tempFile, [1, 2, 3, 4, 5]);
+            Assert.False(RdpChildSessionHost.TryReadFallbackLoopbackCredential(out _, out _, tempFile));
+
+            Assert.True(RdpChildSessionHost.TryDeleteFallbackLoopbackCredential(tempFile));
+            Assert.False(File.Exists(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }
