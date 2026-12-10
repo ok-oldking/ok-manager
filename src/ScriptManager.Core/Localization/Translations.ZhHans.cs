@@ -570,6 +570,10 @@ internal static partial class Translations
         ["Notify_WhenTitle"] = "何时通知",
         ["Notify_QueueRuns"] = "队列运行结束后",
         ["Notify_SingleRuns"] = "单个项目运行结束后",
+        ["Notify_ProjectStart"] = "每个项目开始运行时",
+        ["Notify_ProjectStartTip"] = "队列或项目卡片的「运行」按钮开始运行项目时也推送一条通知（「打开」不推送），不受发送条件限制",
+        ["Notify_StartTitle"] = "{0}：{1} · 开始运行",
+        ["Notify_StartLine"] = "「{0}」开始运行",
         ["Notify_TriggerLabel"] = "发送条件",
         ["Notify_TriggerAlways"] = "每次都发送",
         ["Notify_TriggerProblems"] = "失败或发现问题时",

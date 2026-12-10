@@ -570,6 +570,10 @@ internal static partial class Translations
         ["Notify_WhenTitle"] = "何時通知",
         ["Notify_QueueRuns"] = "佇列執行結束後",
         ["Notify_SingleRuns"] = "單個專案執行結束後",
+        ["Notify_ProjectStart"] = "每個專案開始執行時",
+        ["Notify_ProjectStartTip"] = "佇列或專案卡片的「執行」按鈕開始執行專案時也推送一則通知（「開啟」不推送），不受傳送條件限制",
+        ["Notify_StartTitle"] = "{0}：{1} · 開始執行",
+        ["Notify_StartLine"] = "「{0}」開始執行",
         ["Notify_TriggerLabel"] = "發送條件",
         ["Notify_TriggerAlways"] = "每次都發送",
         ["Notify_TriggerProblems"] = "失敗或發現問題時",

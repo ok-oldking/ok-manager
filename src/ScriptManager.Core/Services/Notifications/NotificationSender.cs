@@ -196,7 +196,7 @@ public sealed partial class NotificationSender
         {
             "Succeeded" => "green",
             "Cancelled" => "orange",
-            "Test" => "blue",
+            "Test" or "Started" => "blue",
             _ => "red"
         };
         var body = new JsonObject
@@ -331,7 +331,7 @@ public sealed partial class NotificationSender
         {
             "Succeeded" => 0x16A34A,
             "Cancelled" => 0xD97706,
-            "Test" => 0x2563EB,
+            "Test" or "Started" => 0x2563EB,
             _ => 0xDC2626
         };
         var payload = new JsonObject

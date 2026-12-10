@@ -570,6 +570,10 @@ internal static partial class Translations
         ["Notify_WhenTitle"] = "When to notify",
         ["Notify_QueueRuns"] = "After queue runs",
         ["Notify_SingleRuns"] = "After single project runs",
+        ["Notify_ProjectStart"] = "When each project starts",
+        ["Notify_ProjectStartTip"] = "Also push when the queue or the Run button on a card starts a project (not Open). Sent regardless of the send condition",
+        ["Notify_StartTitle"] = "{0}: {1} · started",
+        ["Notify_StartLine"] = "{0} started running",
         ["Notify_TriggerLabel"] = "Send",
         ["Notify_TriggerAlways"] = "Every run",
         ["Notify_TriggerProblems"] = "Failures or problems found",

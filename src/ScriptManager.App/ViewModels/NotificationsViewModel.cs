@@ -73,6 +73,9 @@ public partial class NotificationsViewModel : ViewModelBase
     private bool _notifySingleRuns;
 
     [ObservableProperty]
+    private bool _notifyProjectStart;
+
+    [ObservableProperty]
     private bool _sendDetailedReport;
 
     public bool HasNoChannels => Channels.Count == 0;
@@ -98,6 +101,7 @@ public partial class NotificationsViewModel : ViewModelBase
             var s = _appState.Notification;
             NotifyQueueRuns = s.NotifyQueueRuns;
             NotifySingleRuns = s.NotifySingleRuns;
+            NotifyProjectStart = s.NotifyProjectStart;
             SendDetailedReport = s.SendDetailedReport;
             SelectedTrigger = Triggers.FirstOrDefault(t => t.Trigger == s.Trigger) ?? Triggers[0];
             Channels.Clear();
@@ -132,6 +136,7 @@ public partial class NotificationsViewModel : ViewModelBase
 
     partial void OnNotifyQueueRunsChanged(bool value) => ScheduleSave();
     partial void OnNotifySingleRunsChanged(bool value) => ScheduleSave();
+    partial void OnNotifyProjectStartChanged(bool value) => ScheduleSave();
     partial void OnSendDetailedReportChanged(bool value) => ScheduleSave();
     partial void OnSelectedTriggerChanged(TriggerOption value) => ScheduleSave();
 
@@ -187,6 +192,7 @@ public partial class NotificationsViewModel : ViewModelBase
             Trigger = SelectedTrigger.Trigger,
             NotifyQueueRuns = NotifyQueueRuns,
             NotifySingleRuns = NotifySingleRuns,
+            NotifyProjectStart = NotifyProjectStart,
             SendDetailedReport = SendDetailedReport,
             Channels = Channels.Select(c => c.Config.Clone()).ToList()
         };

@@ -18,7 +18,10 @@
                     <TextBlock Text="{Binding [Notify_WhenTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
                     <WrapPanel Orientation="Horizontal">
                         <CheckBox Margin="0,0,24,0" Content="{Binding [Notify_QueueRuns], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding NotifyQueueRuns}" />
-                        <CheckBox Content="{Binding [Notify_SingleRuns], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding NotifySingleRuns}" />
+                        <CheckBox Margin="0,0,24,0" Content="{Binding [Notify_SingleRuns], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding NotifySingleRuns}" />
+                        <CheckBox Content="{Binding [Notify_ProjectStart], Source={x:Static loc:Loc.Instance}}"
+                                  ToolTip.Tip="{Binding [Notify_ProjectStartTip], Source={x:Static loc:Loc.Instance}}"
+                                  IsChecked="{Binding NotifyProjectStart}" />
                     </WrapPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="{Binding [Notify_TriggerLabel], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />

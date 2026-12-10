@@ -95,6 +95,12 @@ public sealed class NotificationSettings
     /// <summary>Push after a single project started by hand finishes.</summary>
     public bool NotifySingleRuns { get; set; }
 
+    /// <summary>
+    /// Also push when each project starts running, from the queue or a card's Run button (not 打开).
+    /// Off by default; not filtered by <see cref="Trigger"/>.
+    /// </summary>
+    public bool NotifyProjectStart { get; set; }
+
     /// <summary>Send each run's report.html (with screenshots) on channels that take files or HTML.</summary>
     public bool SendDetailedReport { get; set; } = true;
 
@@ -105,6 +111,7 @@ public sealed class NotificationSettings
         Trigger = Trigger,
         NotifyQueueRuns = NotifyQueueRuns,
         NotifySingleRuns = NotifySingleRuns,
+        NotifyProjectStart = NotifyProjectStart,
         SendDetailedReport = SendDetailedReport,
         Channels = Channels.Select(c => c.Clone()).ToList()
     };

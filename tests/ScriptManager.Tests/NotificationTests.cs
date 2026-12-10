@@ -283,6 +283,34 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public async Task NotifyProjectStart_IsOffByDefault_AndSendsWhenEnabled()
+    {
+        var shown = new List<(string Title, string Body)>();
+        var settings = new NotificationSettings
+        {
+            Trigger = NotificationTrigger.FailuresOnly,
+            Channels = { new NotificationChannelConfig { Type = NotificationChannelType.System } }
+        };
+        var service = new NotificationService(
+            new NotificationSender(systemNotify: (t, b) => { lock (shown) shown.Add((t, b)); return Task.CompletedTask; }),
+            () => settings);
+
+        Assert.False(new NotificationSettings().NotifyProjectStart);
+        await service.NotifyProjectStartAsync("OK-WW", "子会话", "DailyTask", isQueueRun: true, DateTimeOffset.Now);
+        Assert.Empty(shown);
+
+        // On: sent even though the send condition is "failures only".
+        settings.NotifyProjectStart = true;
+        await service.NotifyProjectStartAsync("OK-WW", "子会话", "DailyTask", isQueueRun: true, DateTimeOffset.Now);
+        var (title, body) = Assert.Single(shown);
+        Assert.Contains("OK-WW", title);
+        Assert.Contains("DailyTask", body);
+        Assert.Equal("Started", NotificationComposer.ComposeProjectStart("A", null, null, false, DateTimeOffset.Now).Outcome);
+
+        Assert.True(settings.Clone().NotifyProjectStart);
+    }
+
+    [Fact]
     public void AppState_RoundTripsNotificationSettings()
     {
         var state = new AppState();

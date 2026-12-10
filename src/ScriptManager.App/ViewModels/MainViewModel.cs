@@ -1071,6 +1071,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
                 script.QueueStatus = QueueItemStatus.Running;
                 script.RunState = ScriptRunState.Running;
+                // Optional "project started" push (off by default); not awaited so the run is not delayed.
+                _ = _notificationService.NotifyProjectStartAsync(
+                    script.Name, script.TargetSummaryText, task?.ClassName, isQueueRun: !single, DateTimeOffset.Now);
 
                 var scriptFailed = false;
                 var scriptCancelled = false;

@@ -75,6 +75,31 @@ public static partial class NotificationComposer
         };
     }
 
+    /// <summary>A short message saying a project has started (queue or Run button).</summary>
+    public static NotificationMessage ComposeProjectStart(
+        string scriptName, string? targetName, string? taskName, bool isQueueRun, DateTimeOffset startedAt)
+    {
+        var title = Loc.Format("Notify_StartTitle", Loc.AppName, scriptName);
+        var parts = new List<string> { Loc.Get(isQueueRun ? "Reports_QueueRun" : "Reports_SingleRun") };
+        if (!string.IsNullOrWhiteSpace(targetName)) parts.Add(targetName);
+        if (!string.IsNullOrWhiteSpace(taskName)) parts.Add(taskName!);
+        var details = string.Join(" · ", parts);
+        var time = startedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        var line = Loc.Format("Notify_StartLine", scriptName);
+        var html = $"<!doctype html><html><head><meta charset=\"utf-8\"><title>{E(title)}</title></head>" +
+                   $"<body style=\"font-family:Segoe UI,Microsoft YaHei,sans-serif\"><h2>{E(title)}</h2>" +
+                   $"<p>{E(details)}<br>{E(time)}</p></body></html>";
+        return new NotificationMessage
+        {
+            Title = title,
+            Text = $"{line}\n{details}\n{time}",
+            Markdown = $"**{MdEscape(line)}**\n\n{MdEscape(details)}\n\n{MdEscape(time)}",
+            Html = html,
+            Short = $"{details}\n{time}",
+            Outcome = "Started"
+        };
+    }
+
     public static NotificationMessage ComposeTest()
     {
         var title = Loc.Format("Notify_TestTitle", Loc.AppName);

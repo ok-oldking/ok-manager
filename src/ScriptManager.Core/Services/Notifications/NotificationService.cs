@@ -38,6 +38,26 @@ public sealed class NotificationService
         }
     }
 
+    /// <summary>Pushes "project started" when the settings ask for it. Never throws.</summary>
+    public async Task NotifyProjectStartAsync(
+        string scriptName, string? targetName, string? taskName, bool isQueueRun, DateTimeOffset startedAt, CancellationToken ct = default)
+    {
+        try
+        {
+            var settings = _settings();
+            if (!settings.NotifyProjectStart) return;
+            var channels = settings.Channels.Where(c => c.Enabled).ToList();
+            if (channels.Count == 0) return;
+
+            var message = NotificationComposer.ComposeProjectStart(scriptName, targetName, taskName, isQueueRun, startedAt);
+            await Task.WhenAll(channels.Select(c => SendLoggedAsync(c, message, includeReports: false, ct))).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log(false, Loc.Format("Notify_SendFailedLog", "-", ex.Message));
+        }
+    }
+
     /// <summary>Sends a test message to one channel; returns the error, or null on success.</summary>
     public async Task<string?> SendTestAsync(NotificationChannelConfig channel, CancellationToken ct = default)
     {
