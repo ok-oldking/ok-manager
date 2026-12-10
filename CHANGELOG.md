@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.37 (2026-12-10)
+- Child Session: extended automatic borderless fitting to run session-wide, so oversized windowed games opened manually inside the Child Session (both known catalog/custom games and unknown full-resolution windowed games) are also converted to borderless without affecting normal maximized desktop apps.
+
 ## v0.1.36 (2026-12-10)
 - Child Session: automatically switches oversized windowed games (such as 1080p windowed Genshin Impact in a 1080p Child Session, where the title bar and borders overflow the screen) to borderless windowed at `(0, 0)` so screen capture and automation work reliably.
 
