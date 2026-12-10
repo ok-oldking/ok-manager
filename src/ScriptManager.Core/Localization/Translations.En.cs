@@ -364,7 +364,10 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmBtn"] = "Log Off",
         ["Child_LogoffOtherSuccess"] = "Requested logoff for {0} session(s): {1}.",
         ["Child_LogoffOtherPartial"] = "Requested logoff for {0} session(s); {1} failed. Check logs for details.",
-        ["Child_ShowPreviewBtn"] = "Show Preview",
+        ["Child_ShowPreviewBtn"] = "Show Preview",
+        ["Child_PreviewWindowTitle"] = "OK-Manager — Windows Child Session Preview",
+        ["Child_PreviewFullScreen"] = "Full Screen",
+        ["Child_PreviewExitFullScreen"] = "Exit Full Screen",
         ["Child_HidePreviewBtn"] = "Hide Preview",
         ["Child_NotChecked"] = "Not checked",
         ["Child_InitialStatus"] = "Click \"Check Environment\" to check child session readiness.",

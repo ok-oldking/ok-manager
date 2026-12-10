@@ -364,7 +364,10 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmBtn"] = "確認登出",
         ["Child_LogoffOtherSuccess"] = "已請求登出 {0} 個工作階段：{1}。",
         ["Child_LogoffOtherPartial"] = "已請求登出 {0} 個工作階段，{1} 個失敗，請查看日誌。",
-        ["Child_ShowPreviewBtn"] = "顯示預覽",
+        ["Child_ShowPreviewBtn"] = "顯示預覽",
+        ["Child_PreviewWindowTitle"] = "OK腳本管家 — Windows 子工作階段預覽",
+        ["Child_PreviewFullScreen"] = "全螢幕",
+        ["Child_PreviewExitFullScreen"] = "結束全螢幕",
         ["Child_HidePreviewBtn"] = "隱藏預覽",
         ["Child_NotChecked"] = "未偵測",
         ["Child_InitialStatus"] = "請點擊「偵測環境」查看子工作階段就緒狀態。",

@@ -364,7 +364,10 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmBtn"] = "确认注销",
         ["Child_LogoffOtherSuccess"] = "已请求注销 {0} 个会话：{1}。",
         ["Child_LogoffOtherPartial"] = "已请求注销 {0} 个会话，{1} 个失败，请查看日志。",
-        ["Child_ShowPreviewBtn"] = "显示预览",
+        ["Child_ShowPreviewBtn"] = "显示预览",
+        ["Child_PreviewWindowTitle"] = "OK脚本管家 — Windows 子会话预览",
+        ["Child_PreviewFullScreen"] = "全屏",
+        ["Child_PreviewExitFullScreen"] = "退出全屏",
         ["Child_HidePreviewBtn"] = "隐藏预览",
         ["Child_NotChecked"] = "未检测",
         ["Child_InitialStatus"] = "请点击“检测环境”查看子会话就绪状态。",

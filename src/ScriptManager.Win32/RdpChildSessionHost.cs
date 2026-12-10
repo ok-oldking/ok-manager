@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
@@ -771,6 +773,158 @@ public sealed class RdpChildSessionHost : IDisposable
     [DllImport("ole32.dll")]
     private static extern void CoTaskMemFree(IntPtr pv);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private static readonly uint[] SupportedRdpZoomSteps = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
+
+    private static void ApplyWindowCornerPreference(IntPtr hwnd, bool rounded)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+            int pref = rounded ? 2 : 1; // DWMWCP_ROUND : DWMWCP_DONOTROUND
+            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+        }
+        catch
+        {
+            // Ignore on Windows 10.
+        }
+    }
+
+    /// <summary>
+    /// Decides whether to use RDP SmartSizing (for downscaling / 1:1) or ExtendedSettings ZoomLevel
+    /// (for upscaling above DesktopWidth x DesktopHeight, since mstscax SmartSizing only scales down).
+    /// </summary>
+    public static (bool UseSmartSizing, uint ZoomLevel) ComputeRdpScaling(Size containerSize, int desktopWidth, int desktopHeight)
+    {
+        if (containerSize.Width <= 0 || containerSize.Height <= 0 || desktopWidth <= 0 || desktopHeight <= 0)
+            return (true, 100u);
+
+        if (containerSize.Width <= desktopWidth && containerSize.Height <= desktopHeight)
+            return (true, 100u);
+
+        var scale = Math.Min(
+            (double)containerSize.Width / desktopWidth,
+            (double)containerSize.Height / desktopHeight);
+        var zoomPercent = (uint)Math.Clamp(Math.Floor(scale * 100.0), 100, 500);
+        return (zoomPercent <= 100u, zoomPercent);
+    }
+
+    /// <summary>
+    /// Computes the centered aspect-ratio-preserving bounds for the RDP ActiveX control inside its host panel.
+    /// </summary>
+    public static Rectangle ComputeScaledViewportBounds(Size containerSize, int desktopWidth, int desktopHeight)
+    {
+        if (containerSize.Width <= 0 || containerSize.Height <= 0)
+            return Rectangle.Empty;
+        if (desktopWidth <= 0 || desktopHeight <= 0)
+            return new Rectangle(Point.Empty, containerSize);
+
+        var (useSmartSizing, zoomLevel) = ComputeRdpScaling(containerSize, desktopWidth, desktopHeight);
+        int width;
+        int height;
+        if (!useSmartSizing)
+        {
+            // Match exact integer ZoomLevel pixel dimensions so mstscax never draws light-grey edge padding.
+            width = Math.Clamp((int)Math.Floor(desktopWidth * (zoomLevel / 100.0)), 1, containerSize.Width);
+            height = Math.Clamp((int)Math.Floor(desktopHeight * (zoomLevel / 100.0)), 1, containerSize.Height);
+        }
+        else
+        {
+            var scale = Math.Min(
+                (double)containerSize.Width / desktopWidth,
+                (double)containerSize.Height / desktopHeight);
+            width = Math.Clamp((int)Math.Round(desktopWidth * scale), 1, containerSize.Width);
+            height = Math.Clamp((int)Math.Round(desktopHeight * scale), 1, containerSize.Height);
+        }
+        var x = (containerSize.Width - width) / 2;
+        var y = (containerSize.Height - height) / 2;
+        return new Rectangle(x, y, width, height);
+    }
+
+    /// <summary>
+    /// Computes an initial preview window size whose inner viewport matches the desktop aspect ratio
+    /// exactly, avoiding black side/top bars when the preview opens.
+    /// </summary>
+    public static Size ComputeInitialWindowSize(int desktopWidth, int desktopHeight, int topBarHeight, int borderThickness, Rectangle workingArea)
+    {
+        var aspect = (desktopWidth > 0 && desktopHeight > 0)
+            ? (double)desktopWidth / desktopHeight
+            : 16.0 / 9.0;
+
+        var maxViewportW = Math.Max(480, (int)Math.Floor(workingArea.Width * 0.72) - borderThickness * 2);
+        var maxViewportH = Math.Max(270, (int)Math.Floor(workingArea.Height * 0.72) - topBarHeight - borderThickness * 2);
+
+        var targetW = Math.Min(desktopWidth > 0 ? desktopWidth : 1280, maxViewportW);
+        var targetH = (int)Math.Round(targetW / aspect);
+        if (targetH > maxViewportH)
+        {
+            targetH = maxViewportH;
+            targetW = (int)Math.Round(targetH * aspect);
+        }
+
+        return new Size(
+            Math.Max(480, targetW + borderThickness * 2),
+            Math.Max(320, targetH + topBarHeight + borderThickness * 2));
+    }
+
+    /// <summary>
+    /// True when the cursor is inside the top-center reveal strip of the fullscreen monitor.
+    /// </summary>
+    public static bool IsInFullScreenExitTriggerZone(Point cursor, Rectangle screenBounds, int overlayWidth, int triggerHeight = 48)
+    {
+        var halfWidth = Math.Max(overlayWidth / 2 + 120, screenBounds.Width / 6);
+        var centerX = screenBounds.Left + screenBounds.Width / 2;
+        return cursor.X >= centerX - halfWidth &&
+               cursor.X <= centerX + halfWidth &&
+               cursor.Y >= screenBounds.Top &&
+               cursor.Y <= screenBounds.Top + triggerHeight;
+    }
+
+    /// <summary>
+    /// Decides whether the YouTube-style top-center "Exit Full Screen" overlay should be visible.
+    /// </summary>
+    public static bool ShouldShowFullScreenExitOverlay(
+        Point cursor,
+        Rectangle screenBounds,
+        Rectangle overlayBounds,
+        bool currentlyVisible,
+        bool isHostForeground,
+        double elapsedSinceLeftMs,
+        double hideDelayMs = 600,
+        int triggerHeight = 48)
+    {
+        if (!isHostForeground)
+            return false;
+
+        if (IsInFullScreenExitTriggerZone(cursor, screenBounds, overlayBounds.Width, triggerHeight))
+            return true;
+
+        if (!currentlyVisible)
+            return false;
+
+        var keepVisibleZone = Rectangle.FromLTRB(
+            overlayBounds.Left - 48,
+            screenBounds.Top,
+            overlayBounds.Right + 48,
+            overlayBounds.Bottom + 28);
+        if (keepVisibleZone.Contains(cursor))
+            return true;
+
+        return elapsedSinceLeftMs < hideDelayMs;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -813,7 +967,12 @@ public sealed class RdpChildSessionHost : IDisposable
         [DispId(2)] void OnConnected();
         [DispId(3)] void OnLoginComplete();
         [DispId(4)] void OnDisconnected(int discReason);
+        [DispId(5)] void OnEnterFullScreenMode();
+        [DispId(6)] void OnLeaveFullScreenMode();
+        [DispId(8)] void OnRequestGoFullScreen();
+        [DispId(9)] void OnRequestLeaveFullScreen();
         [DispId(10)] void OnFatalError(int errorCode);
+        [DispId(14)] void OnRequestContainerMinimize();
         [DispId(18)] void OnAuthenticationWarningDisplayed();
     }
 
@@ -824,16 +983,37 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly Action _onConnected;
         private readonly Action _onLoginComplete;
         private readonly Action<int> _onDisconnected;
+        private readonly Action _onEnterFullScreenMode;
+        private readonly Action _onLeaveFullScreenMode;
+        private readonly Action _onRequestGoFullScreen;
+        private readonly Action _onRequestLeaveFullScreen;
         private readonly Action<int> _onFatalError;
+        private readonly Action _onRequestContainerMinimize;
         private readonly Action _onAuthWarning;
 
-        public RdpEventSink(Action onConnecting, Action onConnected, Action onLoginComplete, Action<int> onDisconnected, Action<int> onFatalError, Action onAuthWarning)
+        public RdpEventSink(
+            Action onConnecting,
+            Action onConnected,
+            Action onLoginComplete,
+            Action<int> onDisconnected,
+            Action onEnterFullScreenMode,
+            Action onLeaveFullScreenMode,
+            Action onRequestGoFullScreen,
+            Action onRequestLeaveFullScreen,
+            Action<int> onFatalError,
+            Action onRequestContainerMinimize,
+            Action onAuthWarning)
         {
             _onConnecting = onConnecting;
             _onConnected = onConnected;
             _onLoginComplete = onLoginComplete;
             _onDisconnected = onDisconnected;
+            _onEnterFullScreenMode = onEnterFullScreenMode;
+            _onLeaveFullScreenMode = onLeaveFullScreenMode;
+            _onRequestGoFullScreen = onRequestGoFullScreen;
+            _onRequestLeaveFullScreen = onRequestLeaveFullScreen;
             _onFatalError = onFatalError;
+            _onRequestContainerMinimize = onRequestContainerMinimize;
             _onAuthWarning = onAuthWarning;
         }
 
@@ -841,7 +1021,12 @@ public sealed class RdpChildSessionHost : IDisposable
         public void OnConnected() => _onConnected();
         public void OnLoginComplete() => _onLoginComplete();
         public void OnDisconnected(int discReason) => _onDisconnected(discReason);
+        public void OnEnterFullScreenMode() => _onEnterFullScreenMode();
+        public void OnLeaveFullScreenMode() => _onLeaveFullScreenMode();
+        public void OnRequestGoFullScreen() => _onRequestGoFullScreen();
+        public void OnRequestLeaveFullScreen() => _onRequestLeaveFullScreen();
         public void OnFatalError(int errorCode) => _onFatalError(errorCode);
+        public void OnRequestContainerMinimize() => _onRequestContainerMinimize();
         public void OnAuthenticationWarningDisplayed() => _onAuthWarning();
     }
 
@@ -855,6 +1040,8 @@ public sealed class RdpChildSessionHost : IDisposable
         }
 
         public object Ocx => GetOcx() ?? throw new InvalidOperationException("RDP ActiveX control is not initialized.");
+
+        public object? TryGetOcx() => IsHandleCreated ? GetOcx() : null;
 
         public void AttachEvents(RdpEventSink sink)
         {
@@ -884,15 +1071,216 @@ public sealed class RdpChildSessionHost : IDisposable
         }
     }
 
+    private sealed class FullScreenExitOverlayForm : Form
+    {
+        private string _labelText = string.Empty;
+        private bool _isHovered;
+        private bool _isPressed;
+        private Font _labelFont;
+
+        public event Action? ExitFullScreenRequested;
+
+        public FullScreenExitOverlayForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            DoubleBuffered = true;
+            BackColor = Color.FromArgb(28, 28, 30);
+            Opacity = 0.94;
+            Cursor = Cursors.Hand;
+            _labelFont = new Font("Segoe UI", 10f, FontStyle.Regular);
+
+            MouseEnter += (_, _) => { _isHovered = true; Invalidate(); };
+            MouseLeave += (_, _) => { _isHovered = false; _isPressed = false; Invalidate(); };
+            MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    _isPressed = true;
+                    Invalidate();
+                }
+            };
+            MouseUp += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    var clicked = _isPressed && ClientRectangle.Contains(e.Location);
+                    _isPressed = false;
+                    Invalidate();
+                    if (clicked)
+                    {
+                        ExitFullScreenRequested?.Invoke();
+                    }
+                }
+            };
+
+            UpdateLocalization();
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        private int ScalePx(int px96) => (int)Math.Round(px96 * (DeviceDpi / 96f));
+
+        public void UpdateLocalization()
+        {
+            _labelText = Loc.Get("Child_PreviewExitFullScreen");
+            UpdateLayoutForDpi();
+        }
+
+        public void UpdateLayoutForDpi()
+        {
+            var textSize = TextRenderer.MeasureText(
+                _labelText,
+                _labelFont,
+                Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            var iconSize = ScalePx(14);
+            var iconGap = ScalePx(10);
+            var horizPad = ScalePx(22);
+            var targetWidth = Math.Clamp(horizPad * 2 + iconSize + iconGap + textSize.Width, ScalePx(168), ScalePx(360));
+            var targetHeight = Math.Max(ScalePx(44), textSize.Height + ScalePx(20));
+
+            if (Width != targetWidth || Height != targetHeight)
+            {
+                Size = new Size(targetWidth, targetHeight);
+                ApplyPillRegion();
+            }
+            Invalidate();
+        }
+
+        public void PositionAtTopCenter(Rectangle screenBounds)
+        {
+            var x = screenBounds.Left + (screenBounds.Width - Width) / 2;
+            var y = screenBounds.Top + ScalePx(14);
+            Location = new Point(x, y);
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            UpdateLayoutForDpi();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var fillColor = _isPressed
+                ? Color.FromArgb(68, 68, 74)
+                : _isHovered
+                    ? Color.FromArgb(50, 50, 56)
+                    : Color.FromArgb(28, 28, 30);
+            var borderColor = _isHovered
+                ? Color.FromArgb(128, 128, 138)
+                : Color.FromArgb(84, 84, 92);
+
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            var radius = Math.Max(1, rect.Height / 2);
+            using var path = CreateRoundedRectPath(rect, radius);
+            using var fillBrush = new SolidBrush(fillColor);
+            using var borderPen = new Pen(borderColor, Math.Max(1f, DeviceDpi / 96f));
+            g.FillPath(fillBrush, path);
+            g.DrawPath(borderPen, path);
+
+            // Draw a crisp geometric close/exit icon + centered label.
+            var textSize = TextRenderer.MeasureText(
+                _labelText,
+                _labelFont,
+                Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            var iconSize = ScalePx(12);
+            var gap = ScalePx(10);
+            var totalContentWidth = iconSize + gap + textSize.Width;
+            var startX = (Width - totalContentWidth) / 2;
+            var iconTop = (Height - iconSize) / 2;
+
+            using var iconPen = new Pen(Color.FromArgb(240, 240, 245), Math.Max(1.6f, 1.6f * (DeviceDpi / 96f)))
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            };
+            g.DrawLine(iconPen, startX, iconTop, startX + iconSize, iconTop + iconSize);
+            g.DrawLine(iconPen, startX + iconSize, iconTop, startX, iconTop + iconSize);
+
+            var textRect = new Rectangle(
+                startX + iconSize + gap,
+                (Height - textSize.Height) / 2,
+                textSize.Width + ScalePx(4),
+                textSize.Height);
+            TextRenderer.DrawText(
+                g,
+                _labelText,
+                _labelFont,
+                textRect,
+                Color.White,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
+
+        private void ApplyPillRegion()
+        {
+            var radius = Math.Max(1, Height / 2);
+            using var path = CreateRoundedRectPath(new Rectangle(0, 0, Width, Height), radius);
+            var old = Region;
+            Region = new Region(path);
+            old?.Dispose();
+        }
+
+        private static GraphicsPath CreateRoundedRectPath(Rectangle bounds, int radius)
+        {
+            var diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+            var path = new GraphicsPath();
+            path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _labelFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class RdpHostForm : Form
     {
         private readonly string _clsid;
+        private readonly Panel _topBar;
+        private readonly Panel _iconBox;
+        private readonly Image? _iconImage;
+        private readonly Label _titleLabel;
+        private readonly Label _resolutionLabel;
+        private readonly Panel _fullScreenHost;
+        private readonly Button _fullScreenButton;
+        private readonly Button _minimizeButton;
+        private readonly Button _maximizeButton;
+        private readonly Button _closeButton;
+        private readonly Panel _viewportHost;
+        private readonly FullScreenExitOverlayForm _exitOverlay;
+        private readonly System.Windows.Forms.Timer _fullScreenHoverTimer;
         private RdpAxHost _axHost;
         private readonly RdpEventSink _eventSink;
         private RdpLoopbackCredential? _activeCredential;
         private bool _allowClose;
-        private System.Drawing.Point _lastVisibleLocation = new(80, 80);
-        private System.Drawing.Size _lastVisibleSize = new(1280, 760);
+        private bool _previewVisible;
+        private bool _isFullScreen;
+        private int _desktopWidth = 1920;
+        private int _desktopHeight = 1080;
+        private bool? _lastSmartSizing;
+        private uint _lastAppliedZoomLevel = 100u;
+        private FormWindowState _savedWindowState = FormWindowState.Normal;
+        private Rectangle _fullScreenBounds;
+        private DateTime _lastOverlayHoverUtc = DateTime.MinValue;
+        private bool _hasUserSizedWindow;
+        private Point _lastVisibleLocation = new(80, 80);
+        private Size _lastVisibleSize = new(1280, 760);
 
         public event Action<string>? DiagnosticLog;
         public event Action? RdpConnected;
@@ -904,14 +1292,161 @@ public sealed class RdpChildSessionHost : IDisposable
         public RdpHostForm(string clsid)
         {
             _clsid = clsid;
-            Text = "OK-Manager — Windows 子会话预览";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            DoubleBuffered = true;
+            FormBorderStyle = FormBorderStyle.None;
+            Text = Loc.Get("Child_PreviewWindowTitle");
+            BackColor = Color.FromArgb(58, 58, 64); // 1px subtle border via Padding in normal mode
+            Padding = new Padding(1);
+            MinimumSize = new Size(480, 320);
             StartPosition = FormStartPosition.Manual;
             Size = _lastVisibleSize;
-            Location = new System.Drawing.Point(-32000, -32000);
+            Location = new Point(-32000, -32000);
             ShowInTaskbar = false;
             Opacity = 0;
 
+            try
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+                {
+                    Icon = Icon.ExtractAssociatedIcon(exePath);
+                    _iconImage = Icon?.ToBitmap();
+                }
+            }
+            catch
+            {
+                // Keep default icon if extraction fails.
+            }
+
+            _topBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                BackColor = Color.FromArgb(24, 24, 27)
+            };
+            _topBar.MouseDown += OnTitleBarMouseDown;
+            _topBar.DoubleClick += (_, _) => ToggleMaximize();
+
+            _iconBox = new Panel
+            {
+                Dock = DockStyle.Left,
+                BackColor = Color.Transparent
+            };
+            _iconBox.Paint += (_, e) =>
+            {
+                if (_iconImage is null) return;
+                var size = ScalePx(16);
+                var x = ScalePx(12);
+                var y = (_iconBox.Height - size) / 2;
+                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                e.Graphics.DrawImage(_iconImage, new Rectangle(x, y, size, size));
+            };
+            _iconBox.MouseDown += OnTitleBarMouseDown;
+            _iconBox.DoubleClick += (_, _) => ToggleMaximize();
+
+            _titleLabel = new Label
+            {
+                Dock = DockStyle.Left,
+                AutoSize = false,
+                ForeColor = Color.FromArgb(236, 236, 240),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = Color.Transparent,
+                Text = Loc.Get("Child_PreviewWindowTitle")
+            };
+            _titleLabel.MouseDown += OnTitleBarMouseDown;
+            _titleLabel.DoubleClick += (_, _) => ToggleMaximize();
+
+            _resolutionLabel = new Label
+            {
+                Dock = DockStyle.Left,
+                AutoSize = false,
+                ForeColor = Color.FromArgb(148, 148, 158),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = Color.Transparent,
+                Text = string.Empty
+            };
+            _resolutionLabel.MouseDown += OnTitleBarMouseDown;
+            _resolutionLabel.DoubleClick += (_, _) => ToggleMaximize();
+
+            _closeButton = CreateCaptionButton("✕", Color.FromArgb(196, 43, 28), Color.FromArgb(170, 34, 22));
+            _closeButton.Click += (_, _) =>
+            {
+                SetPreviewVisible(false);
+                UserHidPreview?.Invoke();
+            };
+
+            _maximizeButton = CreateCaptionButton("□", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
+            _maximizeButton.Click += (_, _) => ToggleMaximize();
+
+            _minimizeButton = CreateCaptionButton("─", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
+            _minimizeButton.Click += (_, _) =>
+            {
+                SetPreviewVisible(false);
+                UserHidPreview?.Invoke();
+            };
+
+            _fullScreenHost = new Panel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.Transparent
+            };
+
+            _fullScreenButton = new Button
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(42, 42, 48),
+                ForeColor = Color.FromArgb(240, 240, 245),
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseCompatibleTextRendering = false,
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            _fullScreenButton.FlatAppearance.BorderColor = Color.FromArgb(68, 68, 76);
+            _fullScreenButton.FlatAppearance.BorderSize = 1;
+            _fullScreenButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(62, 62, 70);
+            _fullScreenButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(78, 78, 88);
+            _fullScreenButton.Click += (_, _) => EnterFullScreen();
+            _fullScreenHost.Controls.Add(_fullScreenButton);
+
+            // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
+            _topBar.Controls.Add(_resolutionLabel);
+            _topBar.Controls.Add(_titleLabel);
+            _topBar.Controls.Add(_iconBox);
+            _topBar.Controls.Add(_fullScreenHost);
+            _topBar.Controls.Add(_minimizeButton);
+            _topBar.Controls.Add(_maximizeButton);
+            _topBar.Controls.Add(_closeButton);
+            ApplyTopBarDpiLayout();
+
+            _viewportHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.Black
+            };
+            _viewportHost.SizeChanged += (_, _) => LayoutViewport();
+
+            // Add Fill container before Top bar so WinForms docks _topBar first and _viewportHost fills the rest.
+            Controls.Add(_viewportHost);
+            Controls.Add(_topBar);
+
             _axHost = CreateAxHost();
+
+            _exitOverlay = new FullScreenExitOverlayForm();
+            _exitOverlay.ExitFullScreenRequested += ExitFullScreen;
+
+            _fullScreenHoverTimer = new System.Windows.Forms.Timer { Interval = 60 };
+            _fullScreenHoverTimer.Tick += (_, _) => UpdateFullScreenExitOverlay();
+
+            UpdatePreviewLocalization();
+            Loc.LanguageChanged += OnLanguageChanged;
 
             _eventSink = new RdpEventSink(
                 () => DiagnosticLog?.Invoke("RDP 事件: OnConnecting"),
@@ -933,12 +1468,27 @@ public sealed class RdpChildSessionHost : IDisposable
                     {
                         _activeCredential = null;
                     }
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() => LayoutViewport());
+                    }
                     RdpConnected?.Invoke();
                 },
-                () => RdpLoginComplete?.Invoke(),
+                () =>
+                {
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() => LayoutViewport());
+                    }
+                    RdpLoginComplete?.Invoke();
+                },
                 reason =>
                 {
                     _activeCredential = null;
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(ExitFullScreen);
+                    }
                     int extReason = 0;
                     string desc = string.Empty;
                     try
@@ -950,10 +1500,72 @@ public sealed class RdpChildSessionHost : IDisposable
                     catch { }
                     RdpDisconnected?.Invoke(reason, extReason, desc);
                 },
+                () => DiagnosticLog?.Invoke("RDP 事件: OnEnterFullScreenMode"),
+                () =>
+                {
+                    DiagnosticLog?.Invoke("RDP 事件: OnLeaveFullScreenMode");
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (!IsDisposed && _isFullScreen)
+                            {
+                                ExitFullScreen();
+                            }
+                        });
+                    }
+                },
+                () =>
+                {
+                    DiagnosticLog?.Invoke("RDP 事件: OnRequestGoFullScreen");
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (!IsDisposed && _previewVisible)
+                            {
+                                EnterFullScreen();
+                            }
+                        });
+                    }
+                },
+                () =>
+                {
+                    DiagnosticLog?.Invoke("RDP 事件: OnRequestLeaveFullScreen");
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (!IsDisposed)
+                            {
+                                ExitFullScreen();
+                            }
+                        });
+                    }
+                },
                 code =>
                 {
                     _activeCredential = null;
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(ExitFullScreen);
+                    }
                     RdpFatalError?.Invoke(code);
+                },
+                () =>
+                {
+                    DiagnosticLog?.Invoke("RDP 事件: OnRequestContainerMinimize");
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (IsDisposed)
+                                return;
+
+                            SetPreviewVisible(false);
+                            UserHidPreview?.Invoke();
+                        });
+                    }
                 },
                 () =>
                 {
@@ -981,17 +1593,331 @@ public sealed class RdpChildSessionHost : IDisposable
             };
         }
 
+        private void OnLanguageChanged(AppLanguage _)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke(UpdatePreviewLocalization);
+            }
+            catch
+            {
+                // Ignore races during shutdown.
+            }
+        }
+
+        private static Button CreateCaptionButton(string glyph, Color hoverColor, Color downColor)
+        {
+            var btn = new Button
+            {
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = Color.FromArgb(225, 225, 230),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                Text = glyph,
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseCompatibleTextRendering = false,
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.FlatAppearance.MouseOverBackColor = hoverColor;
+            btn.FlatAppearance.MouseDownBackColor = downColor;
+            return btn;
+        }
+
+        private void OnTitleBarMouseDown(object? sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || _isFullScreen)
+                return;
+            if (e.Clicks == 2)
+                return;
+
+            const int WM_NCLBUTTONDOWN = 0x00A1;
+            const int HTCAPTION = 2;
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+
+        private void ToggleMaximize()
+        {
+            if (_isFullScreen) return;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            else
+            {
+                var wa = Screen.FromControl(this).WorkingArea;
+                MaximizedBounds = new Rectangle(wa.Left - Screen.FromControl(this).Bounds.Left, wa.Top - Screen.FromControl(this).Bounds.Top, wa.Width, wa.Height);
+                WindowState = FormWindowState.Maximized;
+            }
+            UpdateWindowChromeState();
+            BeginInvoke(() => LayoutViewport());
+        }
+
+        private void UpdateWindowChromeState()
+        {
+            var isNormal = !_isFullScreen && WindowState == FormWindowState.Normal;
+            Padding = isNormal ? new Padding(1) : Padding.Empty;
+            BackColor = isNormal ? Color.FromArgb(58, 58, 64) : Color.Black;
+            if (_maximizeButton is not null)
+            {
+                _maximizeButton.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+            }
+            if (IsHandleCreated)
+            {
+                ApplyWindowCornerPreference(Handle, rounded: isNormal);
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_GETMINMAXINFO = 0x0024;
+            const int WM_NCHITTEST = 0x0084;
+            const int HTLEFT = 10;
+            const int HTRIGHT = 11;
+            const int HTTOP = 12;
+            const int HTTOPLEFT = 13;
+            const int HTTOPRIGHT = 14;
+            const int HTBOTTOM = 15;
+            const int HTBOTTOMLEFT = 16;
+            const int HTBOTTOMRIGHT = 17;
+
+            if (m.Msg == WM_GETMINMAXINFO && !_isFullScreen && IsHandleCreated)
+            {
+                base.WndProc(ref m);
+                var screen = Screen.FromHandle(Handle);
+                var wa = screen.WorkingArea;
+                var mb = screen.Bounds;
+                var mmi = Marshal.PtrToStructure<MINMAXINFO>(m.LParam);
+                mmi.ptMaxPosition = new POINT { X = wa.Left - mb.Left, Y = wa.Top - mb.Top };
+                mmi.ptMaxSize = new POINT { X = wa.Width, Y = wa.Height };
+                Marshal.StructureToPtr(mmi, m.LParam, true);
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
+            if (m.Msg == WM_NCHITTEST && !_isFullScreen && WindowState == FormWindowState.Normal)
+            {
+                base.WndProc(ref m);
+                var pt = PointToClient(new Point(m.LParam.ToInt32() & 0xFFFF, (m.LParam.ToInt32() >> 16) & 0xFFFF));
+                var grip = Math.Max(6, ScalePx(6));
+                var left = pt.X <= grip;
+                var right = pt.X >= ClientSize.Width - grip;
+                var top = pt.Y <= grip;
+                var bottom = pt.Y >= ClientSize.Height - grip;
+
+                if (top && left) { m.Result = (IntPtr)HTTOPLEFT; return; }
+                if (top && right) { m.Result = (IntPtr)HTTOPRIGHT; return; }
+                if (bottom && left) { m.Result = (IntPtr)HTBOTTOMLEFT; return; }
+                if (bottom && right) { m.Result = (IntPtr)HTBOTTOMRIGHT; return; }
+                if (left) { m.Result = (IntPtr)HTLEFT; return; }
+                if (right) { m.Result = (IntPtr)HTRIGHT; return; }
+                if (top) { m.Result = (IntPtr)HTTOP; return; }
+                if (bottom) { m.Result = (IntPtr)HTBOTTOM; return; }
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateWindowChromeState();
+            LayoutViewport();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UpdateWindowChromeState();
+            ApplyTopBarDpiLayout();
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            ApplyTopBarDpiLayout();
+            LayoutViewport();
+        }
+
+        private int ScalePx(int px96) => (int)Math.Round(px96 * (DeviceDpi / 96f));
+
+        private void ApplyTopBarDpiLayout()
+        {
+            var barHeight = ScalePx(38);
+            var captionWidth = ScalePx(44);
+            var textHeight = TextRenderer.MeasureText(
+                string.IsNullOrEmpty(_fullScreenButton.Text) ? "Full Screen" : _fullScreenButton.Text,
+                _fullScreenButton.Font).Height;
+            barHeight = Math.Max(barHeight, textHeight + ScalePx(16));
+
+            _topBar.Height = barHeight;
+            _topBar.Padding = new Padding(0);
+
+            _iconBox.Width = ScalePx(12) + ScalePx(16) + ScalePx(8);
+            _iconBox.Invalidate();
+
+            var titleWidth = TextRenderer.MeasureText(_titleLabel.Text, _titleLabel.Font).Width + ScalePx(12);
+            _titleLabel.Width = titleWidth;
+            _titleLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
+
+            var resWidth = string.IsNullOrEmpty(_resolutionLabel.Text)
+                ? 0
+                : TextRenderer.MeasureText(_resolutionLabel.Text, _resolutionLabel.Font).Width + ScalePx(10);
+            _resolutionLabel.Width = resWidth;
+            _resolutionLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
+
+            _closeButton.Width = captionWidth;
+            _maximizeButton.Width = captionWidth;
+            _minimizeButton.Width = captionWidth;
+
+            var fsPadX = ScalePx(12);
+            var fsPadY = ScalePx(5);
+            _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
+            _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
+            _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
+        }
+
+        private void UpdatePreviewLocalization()
+        {
+            var title = Loc.Get("Child_PreviewWindowTitle");
+            Text = title;
+            _titleLabel.Text = title;
+            _fullScreenButton.Text = $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
+            ApplyTopBarDpiLayout();
+            _exitOverlay.UpdateLocalization();
+            if (_isFullScreen && !_fullScreenBounds.IsEmpty)
+            {
+                _exitOverlay.PositionAtTopCenter(_fullScreenBounds);
+            }
+        }
+
         private RdpAxHost CreateAxHost()
         {
             var host = new RdpAxHost(_clsid)
             {
-                Dock = DockStyle.Fill
+                Dock = DockStyle.None
             };
 
             ((System.ComponentModel.ISupportInitialize)host).BeginInit();
-            Controls.Add(host);
+            _viewportHost.Controls.Add(host);
             ((System.ComponentModel.ISupportInitialize)host).EndInit();
+            LayoutViewport(host);
             return host;
+        }
+
+        private void LayoutViewport(Control? target = null)
+        {
+            var host = target ?? _axHost;
+            if (host is null || host.IsDisposed || _viewportHost is null || _viewportHost.IsDisposed)
+                return;
+
+            var containerSize = _viewportHost.ClientSize;
+            var bounds = ComputeScaledViewportBounds(containerSize, _desktopWidth, _desktopHeight);
+            if (!bounds.IsEmpty)
+            {
+                if (host.Bounds != bounds)
+                {
+                    host.Bounds = bounds;
+                }
+                ApplyViewportScaling(containerSize, host as RdpAxHost);
+            }
+        }
+
+        private void ApplyViewportScaling(Size containerSize, RdpAxHost? target = null)
+        {
+            var host = target ?? _axHost;
+            if (host is null || host.IsDisposed || !host.IsHandleCreated || TryGetConnectedState() != 1)
+                return;
+            if (host.TryGetOcx() is not { } ocx)
+                return;
+
+            var (useSmartSizing, zoomLevel) = ComputeRdpScaling(containerSize, _desktopWidth, _desktopHeight);
+            if (_lastSmartSizing == useSmartSizing && _lastAppliedZoomLevel == zoomLevel)
+                return;
+
+            try
+            {
+                dynamic rdp = ocx;
+                dynamic adv = rdp.AdvancedSettings9;
+                if (useSmartSizing)
+                {
+                    // ZoomLevel must be reset to 100 before enabling SmartSizing (mutually exclusive).
+                    TrySetZoomLevel(ocx, 100u);
+                    if (!(bool)adv.SmartSizing)
+                    {
+                        adv.SmartSizing = true;
+                    }
+                }
+                else
+                {
+                    // SmartSizing must be disabled before setting ZoomLevel > 100 (mutually exclusive).
+                    if ((bool)adv.SmartSizing)
+                    {
+                        adv.SmartSizing = false;
+                    }
+                    var appliedZoom = TrySetZoomLevel(ocx, zoomLevel);
+                    if (appliedZoom > 100u)
+                    {
+                        var exactW = Math.Clamp((int)Math.Floor(_desktopWidth * (appliedZoom / 100.0)), 1, containerSize.Width);
+                        var exactH = Math.Clamp((int)Math.Floor(_desktopHeight * (appliedZoom / 100.0)), 1, containerSize.Height);
+                        var exactRect = new Rectangle((containerSize.Width - exactW) / 2, (containerSize.Height - exactH) / 2, exactW, exactH);
+                        if (host.Bounds != exactRect)
+                        {
+                            host.Bounds = exactRect;
+                        }
+                    }
+                    zoomLevel = appliedZoom;
+                }
+                _lastSmartSizing = useSmartSizing;
+                _lastAppliedZoomLevel = zoomLevel;
+                DiagnosticLog?.Invoke($"子会话视图缩放: container={containerSize.Width}x{containerSize.Height}, smartSizing={useSmartSizing}, zoom={zoomLevel}%");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"子会话视图缩放异常（忽略）: {ex.Message}");
+            }
+        }
+
+        private uint TrySetZoomLevel(object ocx, uint zoomPercent)
+        {
+            if (ocx is not IMsRdpExtendedSettings extended)
+                return zoomPercent;
+
+            try
+            {
+                object val = zoomPercent;
+                extended.set_Property("ZoomLevel", ref val);
+                if (extended.get_Property("ZoomLevel") is uint actual && actual >= 100u)
+                    return actual;
+                return zoomPercent;
+            }
+            catch
+            {
+                // Some mstscax versions only accept discrete 25% steps (100, 125, 150, ...).
+                try
+                {
+                    uint stepped = 100u;
+                    foreach (var step in SupportedRdpZoomSteps)
+                    {
+                        if (step <= zoomPercent)
+                            stepped = step;
+                        else
+                            break;
+                    }
+                    object val = stepped;
+                    extended.set_Property("ZoomLevel", ref val);
+                    return stepped;
+                }
+                catch
+                {
+                    return 100u;
+                }
+            }
         }
 
         private void RecreateAxHost()
@@ -999,7 +1925,7 @@ public sealed class RdpChildSessionHost : IDisposable
             try
             {
                 _axHost.DetachEvents();
-                Controls.Remove(_axHost);
+                _viewportHost.Controls.Remove(_axHost);
                 _axHost.Dispose();
             }
             catch
@@ -1095,6 +2021,25 @@ public sealed class RdpChildSessionHost : IDisposable
             rdp.DesktopWidth = width;
             rdp.DesktopHeight = height;
             rdp.ColorDepth = 32;
+            _desktopWidth = width;
+            _desktopHeight = height;
+            _lastSmartSizing = null;
+            _lastAppliedZoomLevel = 100u;
+            _resolutionLabel.Text = $"{width} × {height}";
+            ApplyTopBarDpiLayout();
+            if (!_hasUserSizedWindow)
+            {
+                var wa = (Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
+                _lastVisibleSize = ComputeInitialWindowSize(_desktopWidth, _desktopHeight, _topBar.Height, borderThickness: 1, wa);
+                _lastVisibleLocation = new Point(
+                    wa.Left + Math.Max(0, (wa.Width - _lastVisibleSize.Width) / 2),
+                    wa.Top + Math.Max(0, (wa.Height - _lastVisibleSize.Height) / 2));
+                if (_previewVisible && !_isFullScreen && WindowState == FormWindowState.Normal)
+                {
+                    Size = _lastVisibleSize;
+                    Location = _lastVisibleLocation;
+                }
+            }
 
             // Apply credentials from Credential Manager or the native prompt. The password may be
             // blank: EnsureLoopbackCredentialAsync only lets one through when Windows allows
@@ -1114,10 +2059,23 @@ public sealed class RdpChildSessionHost : IDisposable
 
             try
             {
+                // Keep Windows key combinations (Win, Alt+Tab, etc.) on the local host even in full-screen mode.
+                // 0 = Apply key combinations only at the local computer.
+                dynamic secured = rdp.SecuredSettings2;
+                secured.KeyboardHookMode = 0;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"配置 KeyboardHookMode 失败（忽略）: {ex.Message}");
+            }
+
+            try
+            {
                 dynamic adv = rdp.AdvancedSettings9;
                 adv.EnableCredSspSupport = true;
                 adv.AuthenticationLevel = 0u;
                 adv.SmartSizing = true;
+                adv.DisplayConnectionBar = false;
                 adv.RedirectDrives = false;
                 adv.RedirectPrinters = false;
                 adv.AudioRedirectionMode = 2; // Do not play audio
@@ -1135,6 +2093,7 @@ public sealed class RdpChildSessionHost : IDisposable
             }
 
             TryEnableCredentialSaving(rdp);
+            LayoutViewport();
 
             rdp.Connect();
         }
@@ -1270,6 +2229,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         public void DisconnectChildSession()
         {
+            ExitFullScreen();
             var connectedState = TryGetConnectedState();
             var needsReset = false;
             try
@@ -1304,30 +2264,198 @@ public sealed class RdpChildSessionHost : IDisposable
 
         public void SetPreviewVisible(bool visible)
         {
+            _previewVisible = visible;
             if (visible)
             {
-                ShowInTaskbar = true;
-                WindowState = FormWindowState.Normal;
-                Size = _lastVisibleSize;
-                Location = _lastVisibleLocation;
-                Opacity = 1.0;
-                Show();
-                Activate();
+                RestoreNormalWindow();
             }
             else
             {
-                if (Opacity > 0.5 && Location.X > -10000)
+                if (!_isFullScreen && WindowState == FormWindowState.Normal && Opacity > 0.5 && Location.X > -10000)
                 {
+                    _hasUserSizedWindow = true;
                     _lastVisibleLocation = Location;
                     _lastVisibleSize = Size;
                 }
+
+                // Exit fullscreen before hiding so the borderless fullscreen window / overlay
+                // does not remain on top of the host desktop.
+                ExitFullScreen();
 
                 // Keep the window shown off-screen with Opacity=0 rather than minimized
                 // so Windows does not suspend Child Session desktop rendering.
                 Opacity = 0.0;
                 ShowInTaskbar = false;
                 WindowState = FormWindowState.Normal;
-                Location = new System.Drawing.Point(-32000, -32000);
+                Location = new Point(-32000, -32000);
+            }
+        }
+
+        private void EnterFullScreen()
+        {
+            if (_isFullScreen || !_previewVisible || IsDisposed)
+                return;
+
+            _savedWindowState = WindowState;
+            if (WindowState == FormWindowState.Normal && Opacity > 0.5 && Location.X > -10000)
+            {
+                _lastVisibleLocation = Location;
+                _lastVisibleSize = Size;
+            }
+
+            var screen = Screen.FromControl(this);
+            _fullScreenBounds = screen.Bounds;
+            _isFullScreen = true;
+            _lastOverlayHoverUtc = DateTime.MinValue;
+
+            SuspendLayout();
+            _topBar.Visible = false;
+            Padding = Padding.Empty;
+            WindowState = FormWindowState.Normal;
+            Bounds = _fullScreenBounds;
+            ResumeLayout(performLayout: true);
+            UpdateWindowChromeState();
+
+            ShowInTaskbar = true;
+            Opacity = 1.0;
+            Show();
+            Activate();
+            LayoutViewport();
+            BeginInvoke(() => LayoutViewport());
+
+            _exitOverlay.PositionAtTopCenter(_fullScreenBounds);
+            if (_exitOverlay.Visible)
+            {
+                _exitOverlay.Hide();
+            }
+            _fullScreenHoverTimer.Start();
+        }
+
+        private void ExitFullScreen()
+        {
+            _fullScreenHoverTimer.Stop();
+            if (!_exitOverlay.IsDisposed && _exitOverlay.Visible)
+            {
+                _exitOverlay.Hide();
+            }
+
+            TryExitNativeRdpFullScreen();
+
+            if (!_isFullScreen)
+                return;
+
+            _isFullScreen = false;
+            if (_previewVisible)
+            {
+                RestoreNormalWindow(_savedWindowState);
+            }
+            else
+            {
+                SuspendLayout();
+                _topBar.Visible = true;
+                ResumeLayout(performLayout: true);
+                UpdateWindowChromeState();
+            }
+        }
+
+        private void UpdateFullScreenExitOverlay()
+        {
+            if (!_isFullScreen || !_previewVisible || IsDisposed || _exitOverlay.IsDisposed)
+            {
+                _fullScreenHoverTimer.Stop();
+                if (!_exitOverlay.IsDisposed && _exitOverlay.Visible)
+                    _exitOverlay.Hide();
+                return;
+            }
+
+            var foreground = GetForegroundWindow();
+            var isHostForeground = IsHandleCreated && (foreground == Handle || (_exitOverlay.IsHandleCreated && foreground == _exitOverlay.Handle));
+            if (!isHostForeground && foreground != IntPtr.Zero && IsHandleCreated)
+            {
+                // ActiveX child HWNDs inside _axHost can hold foreground/focus while user plays inside RDP.
+                isHostForeground = IsChild(Handle, foreground);
+            }
+
+            _exitOverlay.PositionAtTopCenter(_fullScreenBounds);
+            var cursor = Cursor.Position;
+            var overlayBounds = _exitOverlay.Bounds;
+            var triggerHeight = ScalePx(48);
+
+            var inHoverZone = IsInFullScreenExitTriggerZone(cursor, _fullScreenBounds, overlayBounds.Width, triggerHeight) ||
+                              (_exitOverlay.Visible && Rectangle.FromLTRB(
+                                  overlayBounds.Left - 48,
+                                  _fullScreenBounds.Top,
+                                  overlayBounds.Right + 48,
+                                  overlayBounds.Bottom + 28).Contains(cursor));
+            if (inHoverZone)
+            {
+                _lastOverlayHoverUtc = DateTime.UtcNow;
+            }
+
+            var elapsedMs = _lastOverlayHoverUtc == DateTime.MinValue
+                ? double.MaxValue
+                : (DateTime.UtcNow - _lastOverlayHoverUtc).TotalMilliseconds;
+
+            var shouldShow = ShouldShowFullScreenExitOverlay(
+                cursor,
+                _fullScreenBounds,
+                overlayBounds,
+                _exitOverlay.Visible,
+                isHostForeground,
+                elapsedMs,
+                triggerHeight: triggerHeight);
+
+            if (shouldShow && !_exitOverlay.Visible)
+            {
+                _exitOverlay.Show(this);
+            }
+            else if (!shouldShow && _exitOverlay.Visible)
+            {
+                _exitOverlay.Hide();
+            }
+        }
+
+        private void RestoreNormalWindow(FormWindowState targetState = FormWindowState.Normal)
+        {
+            SuspendLayout();
+            _topBar.Visible = true;
+            WindowState = FormWindowState.Normal;
+            Size = _lastVisibleSize;
+            Location = _lastVisibleLocation;
+            ResumeLayout(performLayout: true);
+
+            ShowInTaskbar = true;
+            Opacity = 1.0;
+            Show();
+            if (targetState == FormWindowState.Maximized)
+            {
+                var screen = Screen.FromControl(this);
+                var wa = screen.WorkingArea;
+                MaximizedBounds = new Rectangle(wa.Left - screen.Bounds.Left, wa.Top - screen.Bounds.Top, wa.Width, wa.Height);
+                WindowState = FormWindowState.Maximized;
+            }
+            UpdateWindowChromeState();
+            Activate();
+            LayoutViewport();
+            BeginInvoke(() => LayoutViewport());
+        }
+
+        private void TryExitNativeRdpFullScreen()
+        {
+            try
+            {
+                if (_axHost.TryGetOcx() is { } ocx)
+                {
+                    dynamic rdp = ocx;
+                    if ((bool)rdp.FullScreen)
+                    {
+                        rdp.FullScreen = false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"退出子会话全屏失败（忽略）: {ex.Message}");
             }
         }
 
@@ -1337,6 +2465,43 @@ public sealed class RdpChildSessionHost : IDisposable
             DisconnectChildSession();
             Close();
             Application.ExitThread();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Loc.LanguageChanged -= OnLanguageChanged;
+                _iconImage?.Dispose();
+                _fullScreenHoverTimer.Stop();
+                _fullScreenHoverTimer.Dispose();
+                if (!_exitOverlay.IsDisposed)
+                {
+                    _exitOverlay.Dispose();
+                }
+            }
+            base.Dispose(disposing);
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MINMAXINFO
+        {
+            public POINT ptReserved;
+            public POINT ptMaxSize;
+            public POINT ptMaxPosition;
+            public POINT ptMinTrackSize;
+            public POINT ptMaxTrackSize;
         }
     }
 }

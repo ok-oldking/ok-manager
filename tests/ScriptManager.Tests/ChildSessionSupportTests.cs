@@ -250,4 +250,72 @@ public sealed class ChildSessionSupportTests
             "\"C:\\Program Files\\OK-Manager\\OK-Manager.exe\" --launch-child-agent-service 6 \"OKManager.ChildAgent.123\" \"OKManagerChildAgent_abc\"",
             binPath);
     }
+
+    [Fact]
+    public void ComputeScaledViewportBounds_PreservesAspectRatioAndCenters()
+    {
+        // Exact 16:9 fit fills edge-to-edge.
+        var full = RdpChildSessionHost.ComputeScaledViewportBounds(new System.Drawing.Size(1920, 1080), 1920, 1080);
+        Assert.Equal(new System.Drawing.Rectangle(0, 0, 1920, 1080), full);
+
+        // Ultrawide container pillarboxes horizontally.
+        var ultrawide = RdpChildSessionHost.ComputeScaledViewportBounds(new System.Drawing.Size(2560, 1080), 1920, 1080);
+        Assert.Equal(new System.Drawing.Rectangle(320, 0, 1920, 1080), ultrawide);
+
+        // Narrower container letterboxes vertically.
+        var narrow = RdpChildSessionHost.ComputeScaledViewportBounds(new System.Drawing.Size(1280, 900), 1920, 1080);
+        Assert.Equal(new System.Drawing.Rectangle(0, 90, 1280, 720), narrow);
+    }
+
+    [Fact]
+    public void ComputeRdpScaling_UsesSmartSizingWhenDownscalingAndExactZoomWhenUpscaling()
+    {
+        // Downscaling or 1:1 uses SmartSizing at 100%.
+        Assert.Equal((true, 100u), RdpChildSessionHost.ComputeRdpScaling(new System.Drawing.Size(1280, 720), 1920, 1080));
+        Assert.Equal((true, 100u), RdpChildSessionHost.ComputeRdpScaling(new System.Drawing.Size(1920, 1080), 1920, 1080));
+
+        // Upscaling requests the exact integer ZoomLevel percentage that fits (fallback to 25% steps happens in COM call if needed).
+        Assert.Equal((false, 133u), RdpChildSessionHost.ComputeRdpScaling(new System.Drawing.Size(2560, 1440), 1920, 1080));
+        Assert.Equal((false, 194u), RdpChildSessionHost.ComputeRdpScaling(new System.Drawing.Size(5120, 2101), 1920, 1080));
+        Assert.Equal((false, 200u), RdpChildSessionHost.ComputeRdpScaling(new System.Drawing.Size(5120, 2160), 1920, 1080));
+    }
+
+    [Fact]
+    public void ComputeInitialWindowSize_MatchesDesktopAspectRatioWithZeroBlackBars()
+    {
+        var wa = new System.Drawing.Rectangle(0, 0, 5120, 2160);
+        var size = RdpChildSessionHost.ComputeInitialWindowSize(1920, 1080, topBarHeight: 57, borderThickness: 1, wa);
+        // Inner viewport should be exact 1920x1080 (16:9) on a 5120x2160 monitor.
+        Assert.Equal(1922, size.Width);
+        Assert.Equal(1080 + 57 + 2, size.Height);
+    }
+
+    [Fact]
+    public void ShouldShowFullScreenExitOverlay_RevealsAtTopCenterAndHidesWhenLeavingOrUnfocused()
+    {
+        var screen = new System.Drawing.Rectangle(0, 0, 1920, 1080);
+        var overlay = new System.Drawing.Rectangle(860, 14, 200, 44);
+
+        // Top-center (generous 48px vertical band) triggers reveal.
+        Assert.True(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(960, 36), screen, overlay, currentlyVisible: false, isHostForeground: true, elapsedSinceLeftMs: 1000));
+
+        // Far top-left corner does not trigger reveal.
+        Assert.False(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(40, 10), screen, overlay, currentlyVisible: false, isHostForeground: true, elapsedSinceLeftMs: 1000));
+
+        // Moving onto the visible button keeps it shown.
+        Assert.True(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(960, 36), screen, overlay, currentlyVisible: true, isHostForeground: true, elapsedSinceLeftMs: 1000));
+
+        // Leaving keeps it during 600ms grace period, then hides.
+        Assert.True(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(960, 400), screen, overlay, currentlyVisible: true, isHostForeground: true, elapsedSinceLeftMs: 400));
+        Assert.False(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(960, 400), screen, overlay, currentlyVisible: true, isHostForeground: true, elapsedSinceLeftMs: 700));
+
+        // Losing foreground hides immediately even at top-center.
+        Assert.False(RdpChildSessionHost.ShouldShowFullScreenExitOverlay(
+            new System.Drawing.Point(960, 10), screen, overlay, currentlyVisible: true, isHostForeground: false, elapsedSinceLeftMs: 0));
+    }
 }
