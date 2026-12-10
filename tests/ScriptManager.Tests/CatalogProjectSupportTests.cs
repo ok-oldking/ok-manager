@@ -37,6 +37,7 @@ public sealed class CatalogProjectSupportTests : IDisposable
         Assert.True(maaend.SupportsChildSession);
         Assert.Equal(ExecutionSessionMode.ChildSession, maaend.DefaultSessionMode);
         Assert.Equal("Endfield.exe", maaend.GameWindow?.Process);
+        Assert.Equal("--autostart --quit-after-run", ManifestService.CreateQueueRunManifest(maaend).Arguments);
 
         var whimbox = catalog.Single(m => m.Id == "whimbox");
         Assert.True(whimbox.SupportsChildSession);

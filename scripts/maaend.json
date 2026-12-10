@@ -36,6 +36,7 @@
   "installDirectory": "installed/maaend",
   "executable": "MaaEnd.exe",
   "arguments": "",
+  "queueArguments": "--autostart --quit-after-run",
   "workingDirectory": "",
   "outputEncoding": "utf-8",
   "gameWindow": {
