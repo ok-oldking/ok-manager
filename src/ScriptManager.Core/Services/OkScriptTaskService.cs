@@ -6,6 +6,26 @@ namespace ScriptManager.Core.Services;
 /// <param name="Index">1-based position in <c>onetime_tasks</c>, the value ok-script's <c>-t</c> expects.</param>
 public sealed record OkScriptTask(int Index, string Module, string ClassName)
 {
+    /// <summary>The task's own name (<c>self.name</c> in its class), untranslated; null when it could not be read.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Translations of <see cref="Name"/> from the project's gettext catalogs, keyed by locale (zh_CN, en_US...).</summary>
+    public IReadOnlyDictionary<string, string>? NameTranslations { get; init; }
+
+    /// <summary>The name to show for <paramref name="language"/>: translated, else the task's own name, else the class name.</summary>
+    public string DisplayName(Localization.AppLanguage language)
+    {
+        if (NameTranslations is { Count: > 0 } translations)
+        {
+            foreach (var locale in OkScriptTaskNames.LocalesFor(language))
+            {
+                if (translations.TryGetValue(locale, out var text))
+                    return text;
+            }
+        }
+        return string.IsNullOrWhiteSpace(Name) ? ClassName : Name;
+    }
+
     public override string ToString() => ClassName;
 }
 
@@ -185,7 +205,7 @@ public static partial class OkScriptTaskService
 
         try
         {
-            return ParseOnetimeTasks(File.ReadAllText(config));
+            return OkScriptTaskNames.Attach(ParseOnetimeTasks(File.ReadAllText(config)), config);
         }
         catch (IOException)
         {

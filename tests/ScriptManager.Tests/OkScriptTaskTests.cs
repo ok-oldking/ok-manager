@@ -39,6 +39,87 @@ public sealed class OkScriptTaskTests : IDisposable
     }
 
     [Fact]
+    public void LoadTasks_UsesTaskNamesTranslatedFromGettextCatalogs()
+    {
+        var root = Path.Combine(_tempRoot, "named");
+        Directory.CreateDirectory(Path.Combine(root, "src", "tasks"));
+        File.WriteAllText(Path.Combine(root, "config.py"), Config);
+        File.WriteAllText(Path.Combine(root, "src", "tasks", "DailyTask.py"), """
+            class Helper:
+                def __init__(self):
+                    self.name = "Not this one"
+
+
+            class DailyTask(BaseTask):
+                # Daily.
+
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
+                    self.name = "📅 Daily \"Task\""
+                    self.description = "x"
+            """);
+        File.WriteAllText(Path.Combine(root, "src", "tasks", "FishingTask.py"), """
+            class FishingTask(BaseTask):
+                def __init__(self):
+                    self.name = '🎣 Fishing'
+            """);
+
+        var zhCn = Path.Combine(root, "i18n", "zh_CN", "LC_MESSAGES");
+        Directory.CreateDirectory(zhCn);
+        File.WriteAllText(Path.Combine(zhCn, "ok.po"), """
+            msgid ""
+            msgstr ""
+            "Content-Type: text/plain; charset=UTF-8\n"
+
+            msgid "📅 Daily \"Task\""
+            msgstr "📅 每日"
+            "任务"
+
+            #, fuzzy
+            msgid "🎣 Fishing"
+            msgstr "钓鱼（待校对）"
+            """);
+        var zhTw = Path.Combine(root, "i18n", "zh_TW", "LC_MESSAGES");
+        Directory.CreateDirectory(zhTw);
+        File.WriteAllBytes(Path.Combine(zhTw, "ok.mo"), BuildMo(("🎣 Fishing", "🎣 釣魚")));
+
+        var tasks = OkScriptTaskService.LoadTasks(root);
+        var daily = tasks.Single(t => t.ClassName == "DailyTask");
+        var fishing = tasks.Single(t => t.ClassName == "FishingTask");
+        var diagnosis = tasks.Single(t => t.ClassName == "DiagnosisTask");
+
+        Assert.Equal("📅 Daily \"Task\"", daily.Name);
+        Assert.Equal("📅 每日任务", daily.DisplayName(ScriptManager.Core.Localization.AppLanguage.ZhHans));
+        Assert.Equal("📅 Daily \"Task\"", daily.DisplayName(ScriptManager.Core.Localization.AppLanguage.En));
+        // The fuzzy zh_CN entry is ignored; zh_TW comes from the compiled .mo.
+        Assert.Equal("🎣 Fishing", fishing.DisplayName(ScriptManager.Core.Localization.AppLanguage.ZhHans));
+        Assert.Equal("🎣 釣魚", fishing.DisplayName(ScriptManager.Core.Localization.AppLanguage.ZhHant));
+        // No module file: the class name.
+        Assert.Equal("DiagnosisTask", diagnosis.DisplayName(ScriptManager.Core.Localization.AppLanguage.ZhHans));
+        Assert.Equal(2, daily.Index);
+    }
+
+    private static byte[] BuildMo(params (string Id, string Str)[] entries)
+    {
+        var all = new[] { ("", "Content-Type: text/plain; charset=UTF-8\n") }.Concat(entries).OrderBy(e => e.Item1, StringComparer.Ordinal).ToArray();
+        var ids = all.Select(e => System.Text.Encoding.UTF8.GetBytes(e.Item1)).ToArray();
+        var strs = all.Select(e => System.Text.Encoding.UTF8.GetBytes(e.Item2)).ToArray();
+        var n = all.Length;
+        var origTable = 28;
+        var transTable = origTable + n * 8;
+        var dataStart = transTable + n * 8;
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(0x950412deu); w.Write(0u); w.Write((uint)n); w.Write((uint)origTable); w.Write((uint)transTable); w.Write(0u); w.Write(0u);
+        var offset = dataStart;
+        var layout = new List<(int Len, int Off)>();
+        foreach (var b in ids.Concat(strs)) { layout.Add((b.Length, offset)); offset += b.Length + 1; }
+        foreach (var (len, off) in layout) { w.Write((uint)len); w.Write((uint)off); }
+        foreach (var b in ids.Concat(strs)) { w.Write(b); w.Write((byte)0); }
+        return ms.ToArray();
+    }
+
+    [Fact]
     public void Parse_NoOnetimeTasks_ReturnsEmpty()
     {
         Assert.Empty(OkScriptTaskService.ParseOnetimeTasks("config = {'debug': True}"));

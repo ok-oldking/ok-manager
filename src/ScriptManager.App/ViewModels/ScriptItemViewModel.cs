@@ -239,7 +239,7 @@ public partial class ScriptItemViewModel : ViewModelBase
 
             if (HasOneTimeTasks)
             {
-                var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.ClassName)).ToList();
+                var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.DisplayName(Loc.CurrentLanguage))).ToList();
                 QueueTaskOptions = options;
                 SelectedQueueTaskOption = ResolveSavedQueueTaskOption(options);
             }
@@ -937,7 +937,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         {
             if (HasOneTimeTasks)
             {
-                var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.ClassName)).ToList();
+                var options = OneTimeTasks.Select(t => new QueueTaskOption(true, t, t.DisplayName(Loc.CurrentLanguage))).ToList();
                 QueueTaskOptions = options;
                 var matched = ResolveSavedQueueTaskOption(options);
                 if (matched.Task is { } matchedTask)
