@@ -22,7 +22,10 @@ public enum AgentMessageType
     Frame,
 
     /// <summary>Host → agent: take a run-report screenshot of ScriptId now.</summary>
-    CaptureNow
+    CaptureNow,
+
+    /// <summary>Host → agent: sync known game window specs for session-wide borderless fitting.</summary>
+    SyncGameWindows
 }
 
 public sealed class AgentMessage
@@ -61,6 +64,9 @@ public sealed class AgentMessage
 
     /// <summary>StartScript: false = do not make an oversized game window borderless (see <see cref="GameWindowSpec.FitToScreen"/>).</summary>
     public bool? GameFitToScreen { get; set; }
+
+    /// <summary>SyncGameWindows: known game windows from manifests and custom scripts.</summary>
+    public List<GameWindowSpec>? GameWindows { get; set; }
 
     /// <summary>Frame: the saved screenshot.</summary>
     public int FrameSequence { get; set; }

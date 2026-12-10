@@ -19,6 +19,7 @@ internal static class Program
 {
     private static readonly ConcurrentDictionary<string, ManagedScriptProcess> ActiveScripts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim WriteLock = new(1, 1);
+    private static volatile IReadOnlyList<GameWindowFitRule> _syncedGameWindowRules = Array.Empty<GameWindowFitRule>();
     private static StreamWriter? _writer;
 
     public static async Task<int> Main(string[] args)
@@ -49,6 +50,21 @@ internal static class Program
         {
             await SendPongAsync(cts.Token).ConfigureAwait(false);
             _ = Task.Run(() => RunSystemAppsDialogDismisserLoopAsync(cts.Token), cts.Token);
+            if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
+            {
+                var sessionFitter = new GameWindowFitter(
+                    GetCurrentGameWindowRules,
+                    (targetScriptId, message) => _ = SendAsync(new AgentMessage
+                    {
+                        Type = AgentMessageType.Log,
+                        ScriptId = targetScriptId ?? "child-session",
+                        LogLevel = LogLevelKind.Info,
+                        LogSource = "ChildAgent",
+                        Message = message
+                    }),
+                    fitUnknownOversizedWindows: true);
+                _ = Task.Run(() => sessionFitter.RunAsync(TimeSpan.FromSeconds(2), cts.Token), cts.Token);
+            }
 
             while (!cts.IsCancellationRequested && client.IsConnected)
             {
@@ -87,6 +103,10 @@ internal static class Program
                         {
                             capturing.Capture?.CaptureNow?.Invoke();
                         }
+                        break;
+
+                    case AgentMessageType.SyncGameWindows:
+                        UpdateSyncedGameWindows(msg.GameWindows);
                         break;
 
                     case AgentMessageType.Shutdown:
@@ -140,6 +160,11 @@ internal static class Program
         }
 
         var managed = new ManagedScriptProcess(CancellationTokenSource.CreateLinkedTokenSource(agentToken));
+        var fitSpec = new GameWindowSpec { Process = request.GameProcess, Title = request.GameTitle };
+        if (!fitSpec.IsEmpty)
+        {
+            managed.FitRule = new GameWindowFitRule(fitSpec, request.GameFitToScreen != false, scriptId);
+        }
         if (!ActiveScripts.TryAdd(scriptId, managed))
         {
             managed.Dispose();
@@ -287,23 +312,6 @@ internal static class Program
             using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(managed.Cts.Token);
             if (managed.Job is { } watchedJob)
                 _ = gameTracker.Watch(watchedJob, watchCts.Token);
-
-            // A windowed game as large as the session desktop cannot fit with its title bar, which
-            // breaks the script's capture; make such a window borderless (#fit-to-screen).
-            var fitSpec = new GameWindowSpec { Process = request.GameProcess, Title = request.GameTitle };
-            if (request.GameFitToScreen != false && !fitSpec.IsEmpty &&
-                ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
-            {
-                var fitter = new GameWindowFitter(fitSpec, message => _ = SendAsync(new AgentMessage
-                {
-                    Type = AgentMessageType.Log,
-                    ScriptId = scriptId,
-                    LogLevel = LogLevelKind.Info,
-                    LogSource = "ChildAgent",
-                    Message = message
-                }));
-                _ = Task.Run(() => fitter.RunAsync(TimeSpan.FromSeconds(2), watchCts.Token));
-            }
 
             try
             {
@@ -497,6 +505,40 @@ internal static class Program
         }
     }
 
+    private static void UpdateSyncedGameWindows(IReadOnlyList<GameWindowSpec>? specs)
+    {
+        if (specs is null || specs.Count == 0)
+        {
+            _syncedGameWindowRules = Array.Empty<GameWindowFitRule>();
+            return;
+        }
+
+        var rules = new List<GameWindowFitRule>(specs.Count);
+        foreach (var spec in specs)
+        {
+            if (spec is { IsEmpty: false })
+                rules.Add(new GameWindowFitRule(spec, spec.FitToScreen != false));
+        }
+        _syncedGameWindowRules = rules;
+    }
+
+    private static IReadOnlyList<GameWindowFitRule> GetCurrentGameWindowRules()
+    {
+        var synced = _syncedGameWindowRules;
+        if (ActiveScripts.IsEmpty)
+            return synced;
+
+        var combined = new List<GameWindowFitRule>(synced.Count + ActiveScripts.Count);
+        // Active script rules first so their ScriptId and explicit FitToScreen override take priority.
+        foreach (var managed in ActiveScripts.Values)
+        {
+            if (managed.FitRule is { } rule)
+                combined.Add(rule);
+        }
+        combined.AddRange(synced);
+        return combined;
+    }
+
     private static string? ParsePipeName(string[] args)
     {
         for (var i = 0; i < args.Length - 1; i++)
@@ -516,6 +558,7 @@ internal static class Program
         public JobObject? Job { get; set; }
         public RunCapture? Capture { get; set; }
         public RunFrameRecorder? Recorder { get; set; }
+        public GameWindowFitRule? FitRule { get; set; }
 
         public ManagedScriptProcess(CancellationTokenSource cts)
         {

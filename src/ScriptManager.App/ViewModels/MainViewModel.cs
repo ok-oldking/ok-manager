@@ -95,7 +95,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _gitHubReleaseService, _mirrorChyanService, _gitCheckoutService, _pyAppifyService, Paths);
         _installerService = new InstallerService(Paths, _logHub);
         _mainRunner = new MainDesktopScriptRunner(Paths, _logHub, new Win32ProcessJobFactory(), new WindowCapturer());
-        _pipeHost = new ChildSessionPipeHost(_logHub);
+        _pipeHost = new ChildSessionPipeHost(_logHub)
+        {
+            GameWindowsProvider = CollectKnownGameWindows
+        };
         _childEnvService = new ChildSessionEnvironmentService();
         _childSystemSupport = ChildSessionEnvironmentService.CheckSystemSupport();
         _rdpHost = new RdpChildSessionHost();
@@ -531,6 +534,35 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 _ = RefreshChildEnvironmentAsync();
             });
         };
+    }
+
+    private IReadOnlyList<GameWindowSpec> CollectKnownGameWindows()
+    {
+        var specs = new List<GameWindowSpec>();
+        try
+        {
+            foreach (var manifest in ManifestService.LoadAll().Manifests)
+            {
+                if (manifest.GameWindow is { IsEmpty: false } gw)
+                    specs.Add(gw);
+            }
+        }
+        catch
+        {
+            // Best-effort; unknown oversized windows are still handled by the agent's strict fitter.
+        }
+
+        if (AppState.CustomProjects is { Count: > 0 } customs)
+        {
+            foreach (var custom in customs)
+            {
+                var gw = new GameWindowSpec { Process = custom.GameProcess, Title = custom.GameTitle };
+                if (!gw.IsEmpty)
+                    specs.Add(gw);
+            }
+        }
+
+        return specs;
     }
 
     private Task CheckUpdateAsync(ScriptItemViewModel item) => CheckUpdateAsync(item, CancellationToken.None);

@@ -33,6 +33,9 @@ public sealed class ChildSessionPipeHost : IDisposable
 
     public event Action<bool>? AgentConnectionChanged;
 
+    /// <summary>Supplies known game window specs (from catalog &amp; custom scripts) to sync to the agent on connect.</summary>
+    public Func<IReadOnlyList<GameWindowSpec>>? GameWindowsProvider { get; set; }
+
     public ChildSessionPipeHost(LogHubService logs)
     {
         _logs = logs;
@@ -207,6 +210,26 @@ public sealed class ChildSessionPipeHost : IDisposable
         await SendAsync(new AgentMessage { Type = AgentMessageType.Ping }, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task SyncGameWindowsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsAgentConnected || GameWindowsProvider is null) return;
+        IReadOnlyList<GameWindowSpec> specs;
+        try
+        {
+            specs = GameWindowsProvider();
+        }
+        catch
+        {
+            return;
+        }
+
+        await SendAsync(new AgentMessage
+        {
+            Type = AgentMessageType.SyncGameWindows,
+            GameWindows = specs.Where(s => s is { IsEmpty: false }).ToList()
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task SendAsync(AgentMessage message, CancellationToken cancellationToken)
     {
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -237,6 +260,7 @@ public sealed class ChildSessionPipeHost : IDisposable
             AgentConnectionChanged?.Invoke(true);
 
             await SendPingAsync(ct).ConfigureAwait(false);
+            await SyncGameWindowsAsync(ct).ConfigureAwait(false);
 
             while (!ct.IsCancellationRequested && server.IsConnected)
             {

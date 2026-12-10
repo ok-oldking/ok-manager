@@ -7,11 +7,21 @@ using ScriptManager.Core.Models;
 namespace ScriptManager.Win32;
 
 /// <summary>
+/// Per-game policy evaluated by <see cref="GameWindowFitter"/>.
+/// <see cref="FitToScreen"/> = false explicitly opts a matching window out of both known-game and
+/// strict oversized-window fitting.
+/// </summary>
+public sealed record GameWindowFitRule(GameWindowSpec Spec, bool FitToScreen = true, string? ScriptId = null);
+
+/// <summary>
 /// Child Session helper: a windowed game whose client area is as large as the session desktop
 /// (e.g. 1920x1080 in a 1920x1080 session) cannot fit with its title bar and borders, so the game
 /// either shrinks its client area or leaves part of it off-screen, and screen capture fails.
-/// This watches the game window and, only when its frame does not fit the monitor's work area,
-/// removes the frame and moves the window to the monitor origin (borderless windowed).
+/// Watches top-level windows in the Child Session and removes the frame + moves to the monitor
+/// origin (borderless windowed) when:
+/// - a known game window's frame overflows or is clamped/maximized to the work area, or
+/// - any unmaximized window (e.g. a manually opened game) has a client area at least as large as
+///   the monitor so its frame overflows the screen.
 /// </summary>
 public sealed class GameWindowFitter
 {
@@ -25,17 +35,30 @@ public sealed class GameWindowFitter
     private const int FullWidthSlack = 64;
     private const int FullHeightSlack = 128;
 
-    private readonly GameWindowSpec _spec;
-    private readonly Action<string> _log;
+    private readonly Func<IReadOnlyList<GameWindowFitRule>> _rulesProvider;
+    private readonly bool _fitUnknownOversizedWindows;
+    private readonly Action<string?, string> _log;
     private readonly Dictionary<IntPtr, int> _attempts = new();
 
     public GameWindowFitter(GameWindowSpec spec, Action<string> log)
+        : this(
+            () => spec.IsEmpty ? Array.Empty<GameWindowFitRule>() : new[] { new GameWindowFitRule(spec, spec.FitToScreen != false) },
+            (_, message) => log(message),
+            fitUnknownOversizedWindows: false)
     {
-        _spec = spec;
-        _log = log;
     }
 
-    /// <summary>Polls for the game window until cancelled and fits it whenever its frame overflows the screen.</summary>
+    public GameWindowFitter(
+        Func<IReadOnlyList<GameWindowFitRule>> rulesProvider,
+        Action<string?, string> log,
+        bool fitUnknownOversizedWindows = true)
+    {
+        _rulesProvider = rulesProvider;
+        _log = log;
+        _fitUnknownOversizedWindows = fitUnknownOversizedWindows;
+    }
+
+    /// <summary>Polls top-level windows until cancelled and fits any oversized game window.</summary>
     public async Task RunAsync(TimeSpan interval, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -46,7 +69,7 @@ public sealed class GameWindowFitter
             }
             catch (Exception ex)
             {
-                _log($"调整游戏窗口失败：{ex.Message}");
+                _log(null, $"调整游戏窗口失败：{ex.Message}");
             }
 
             try
@@ -60,64 +83,45 @@ public sealed class GameWindowFitter
         }
     }
 
-    /// <summary>Checks the game window once. Returns true when the window was changed.</summary>
+    /// <summary>Scans top-level windows once. Returns true when at least one window was changed.</summary>
     public bool TryFitOnce()
     {
-        if (_spec.IsEmpty) return false;
+        var rules = _rulesProvider();
+        if (!_fitUnknownOversizedWindows && rules.Count == 0) return false;
 
         var previous = SetThreadDpiAwarenessContext(DpiAwarenessPerMonitorV2);
         try
         {
-            var hwnd = FindGameWindow();
-            if (hwnd == IntPtr.Zero) return false;
+            PruneClosedHandles();
+            var candidates = EnumerateCandidateWindows();
+            var fittedAny = false;
 
-            var style = (long)GetWindowLongPtrW(hwnd, GWL_STYLE);
-            var hasFrame = (style & (WS_CAPTION | WS_THICKFRAME)) != 0;
-            if (!GetWindowRect(hwnd, out var wr) || !GetClientRect(hwnd, out var cr)) return false;
-
-            var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            if (monitor == IntPtr.Zero || !GetMonitorInfoW(monitor, ref mi)) return false;
-
-            var windowRect = Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom);
-            var clientSize = new Size(cr.Right - cr.Left, cr.Bottom - cr.Top);
-            var monitorRect = Rectangle.FromLTRB(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom);
-            var workArea = Rectangle.FromLTRB(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom);
-            var maximized = IsZoomed(hwnd);
-
-            var target = ComputeFitTarget(windowRect, clientSize, monitorRect, workArea, hasFrame, maximized);
-            if (target is null) return false;
-
-            _attempts.TryGetValue(hwnd, out var attempts);
-            if (attempts >= MaxAttemptsPerWindow) return false;
-            _attempts[hwnd] = attempts + 1;
-
-            if (maximized) ShowWindow(hwnd, SW_RESTORE);
-
-            SetLastError(0);
-            var newStyle = style & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-            if (SetWindowLongPtrW(hwnd, GWL_STYLE, (IntPtr)newStyle) == IntPtr.Zero && Marshal.GetLastWin32Error() != 0)
+            foreach (var candidate in candidates)
             {
-                _log($"无法去除游戏窗口边框（错误 {Marshal.GetLastWin32Error()}），游戏可能以更高权限运行。");
-                return false;
+                if (_attempts.TryGetValue(candidate.Handle, out var attempts) && attempts >= MaxAttemptsPerWindow)
+                    continue;
+
+                var decision = EvaluateWindow(
+                    candidate.ProcessName,
+                    candidate.Title,
+                    candidate.WindowRect,
+                    candidate.ClientSize,
+                    candidate.MonitorRect,
+                    candidate.WorkArea,
+                    candidate.HasFrame,
+                    candidate.IsMaximized,
+                    rules,
+                    _fitUnknownOversizedWindows);
+
+                if (decision.Target is null)
+                    continue;
+
+                _attempts[candidate.Handle] = attempts + 1;
+                if (ApplyBorderless(candidate, decision.Target.Value, decision.ScriptId))
+                    fittedAny = true;
             }
 
-            var exStyle = (long)GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            var newExStyle = exStyle & ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
-            if (newExStyle != exStyle) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (IntPtr)newExStyle);
-
-            var t = target.Value;
-            if (!SetWindowPos(hwnd, IntPtr.Zero, t.X, t.Y, t.Width, t.Height,
-                    SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE))
-            {
-                _log($"无法移动游戏窗口（错误 {Marshal.GetLastWin32Error()}）。");
-                return false;
-            }
-
-            GetClientRect(hwnd, out var after);
-            _log($"游戏窗口边框超出子会话屏幕（窗口 {windowRect.Width}x{windowRect.Height}，客户区 {clientSize.Width}x{clientSize.Height}，" +
-                 $"屏幕 {monitorRect.Width}x{monitorRect.Height}），已改为无边框：客户区 {after.Right - after.Left}x{after.Bottom - after.Top} @ ({t.X},{t.Y})。");
-            return true;
+            return fittedAny;
         }
         finally
         {
@@ -126,8 +130,54 @@ public sealed class GameWindowFitter
     }
 
     /// <summary>
-    /// Returns where the borderless client area should go, or null when the window already fits
-    /// (or has no frame to remove).
+    /// Decides whether a window should be made borderless, respecting explicit opt-out rules first,
+    /// then known game rules (relaxed fit), then unknown oversized windows (strict fit).
+    /// </summary>
+    public static (Rectangle? Target, string? ScriptId) EvaluateWindow(
+        string? processName,
+        string? windowTitle,
+        Rectangle windowRect,
+        Size clientSize,
+        Rectangle monitor,
+        Rectangle workArea,
+        bool hasFrame,
+        bool isMaximized,
+        IReadOnlyList<GameWindowFitRule> rules,
+        bool fitUnknownOversizedWindows)
+    {
+        if (!hasFrame) return (null, null);
+
+        var matchedKnown = false;
+        string? matchedScriptId = null;
+
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            if (rule.Spec.IsEmpty || !rule.Spec.Matches(processName, windowTitle))
+                continue;
+
+            if (!rule.FitToScreen)
+                return (null, null);
+
+            matchedKnown = true;
+            if (matchedScriptId is null && !string.IsNullOrWhiteSpace(rule.ScriptId))
+                matchedScriptId = rule.ScriptId;
+        }
+
+        if (matchedKnown)
+        {
+            return (ComputeFitTarget(windowRect, clientSize, monitor, workArea, hasFrame, isMaximized), matchedScriptId);
+        }
+
+        if (!fitUnknownOversizedWindows)
+            return (null, null);
+
+        return (ComputeStrictOversizedTarget(windowRect, clientSize, monitor, hasFrame, isMaximized), null);
+    }
+
+    /// <summary>
+    /// Returns where a known game's borderless client area should go, or null when the window
+    /// already fits (or has no frame to remove).
     /// </summary>
     public static Rectangle? ComputeFitTarget(
         Rectangle windowRect, Size clientSize, Rectangle monitor, Rectangle workArea, bool hasFrame, bool isMaximized)
@@ -157,28 +207,122 @@ public sealed class GameWindowFitter
         return new Rectangle(x, y, width, height);
     }
 
-    private IntPtr FindGameWindow()
+    /// <summary>
+    /// Strict check for unknown (e.g. manually opened) windows: only matches an unmaximized framed
+    /// window whose client area is at least as large as the monitor, so normal desktop apps
+    /// (Explorer, browsers, editors) maximized to the work area are never touched.
+    /// </summary>
+    public static Rectangle? ComputeStrictOversizedTarget(
+        Rectangle windowRect, Size clientSize, Rectangle monitor, bool hasFrame, bool isMaximized)
     {
-        IntPtr best = IntPtr.Zero;
-        long bestArea = 0;
+        if (!hasFrame || isMaximized) return null;
+        if (clientSize.Width < MinGameWindowSide || clientSize.Height < MinGameWindowSide) return null;
+        if (monitor.Width <= 0 || monitor.Height <= 0) return null;
+
+        if (clientSize.Width < monitor.Width || clientSize.Height < monitor.Height) return null;
+        if (windowRect.Width <= monitor.Width && windowRect.Height <= monitor.Height) return null;
+
+        return monitor;
+    }
+
+    private bool ApplyBorderless(WindowCandidate candidate, Rectangle target, string? scriptId)
+    {
+        var label = candidate.ProcessName ?? "游戏";
+        if (candidate.IsMaximized) ShowWindow(candidate.Handle, SW_RESTORE);
+
+        SetLastError(0);
+        var newStyle = candidate.Style & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
+        if (SetWindowLongPtrW(candidate.Handle, GWL_STYLE, (IntPtr)newStyle) == IntPtr.Zero && Marshal.GetLastWin32Error() != 0)
+        {
+            _log(scriptId, $"无法去除窗口「{label}」边框（错误 {Marshal.GetLastWin32Error()}），程序可能以更高权限运行。");
+            return false;
+        }
+
+        var exStyle = (long)GetWindowLongPtrW(candidate.Handle, GWL_EXSTYLE);
+        var newExStyle = exStyle & ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+        if (newExStyle != exStyle) SetWindowLongPtrW(candidate.Handle, GWL_EXSTYLE, (IntPtr)newExStyle);
+
+        if (!SetWindowPos(candidate.Handle, IntPtr.Zero, target.X, target.Y, target.Width, target.Height,
+                SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE))
+        {
+            _log(scriptId, $"无法移动窗口「{label}」（错误 {Marshal.GetLastWin32Error()}）。");
+            return false;
+        }
+
+        GetClientRect(candidate.Handle, out var after);
+        _log(scriptId, $"窗口「{label}」边框超出子会话屏幕（窗口 {candidate.WindowRect.Width}x{candidate.WindowRect.Height}，" +
+                       $"客户区 {candidate.ClientSize.Width}x{candidate.ClientSize.Height}，屏幕 {candidate.MonitorRect.Width}x{candidate.MonitorRect.Height}），" +
+                       $"已改为无边框：客户区 {after.Right - after.Left}x{after.Bottom - after.Top} @ ({target.X},{target.Y})。");
+        return true;
+    }
+
+    private sealed record WindowCandidate(
+        IntPtr Handle,
+        string? ProcessName,
+        string Title,
+        long Style,
+        bool HasFrame,
+        bool IsMaximized,
+        Rectangle WindowRect,
+        Size ClientSize,
+        Rectangle MonitorRect,
+        Rectangle WorkArea);
+
+    private static List<WindowCandidate> EnumerateCandidateWindows()
+    {
+        var results = new List<WindowCandidate>();
         var names = new Dictionary<uint, string?>();
+
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
-            if (!GetWindowRect(hwnd, out var r)) return true;
-            long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
-            if (area <= bestArea) return true;
+
+            var style = (long)GetWindowLongPtrW(hwnd, GWL_STYLE);
+            var hasFrame = (style & (WS_CAPTION | WS_THICKFRAME)) != 0;
+            if (!hasFrame) return true;
+
+            if (!GetWindowRect(hwnd, out var wr) || !GetClientRect(hwnd, out var cr)) return true;
+            var clientSize = new Size(cr.Right - cr.Left, cr.Bottom - cr.Top);
+            if (clientSize.Width < MinGameWindowSide || clientSize.Height < MinGameWindowSide) return true;
+
+            var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (monitor == IntPtr.Zero || !GetMonitorInfoW(monitor, ref mi)) return true;
 
             GetWindowThreadProcessId(hwnd, out var pid);
             if (!names.TryGetValue(pid, out var name))
                 names[pid] = name = GetProcessName((int)pid);
-            if (!_spec.Matches(name, GetTitle(hwnd))) return true;
 
-            best = hwnd;
-            bestArea = area;
+            results.Add(new WindowCandidate(
+                hwnd,
+                name,
+                GetTitle(hwnd),
+                style,
+                hasFrame,
+                IsZoomed(hwnd),
+                Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom),
+                clientSize,
+                Rectangle.FromLTRB(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom),
+                Rectangle.FromLTRB(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom)));
             return true;
         }, IntPtr.Zero);
-        return best;
+
+        return results;
+    }
+
+    private void PruneClosedHandles()
+    {
+        if (_attempts.Count == 0) return;
+        List<IntPtr>? stale = null;
+        foreach (var hwnd in _attempts.Keys)
+        {
+            if (!IsWindow(hwnd))
+                (stale ??= new List<IntPtr>()).Add(hwnd);
+        }
+        if (stale is not null)
+        {
+            foreach (var hwnd in stale) _attempts.Remove(hwnd);
+        }
     }
 
     private static string GetTitle(IntPtr hwnd)
@@ -240,6 +384,10 @@ public sealed class GameWindowFitter
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

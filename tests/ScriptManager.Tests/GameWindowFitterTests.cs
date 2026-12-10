@@ -84,5 +84,85 @@ public sealed class GameWindowFitterTests
         var line = new AgentMessage { Type = AgentMessageType.StartScript, GameFitToScreen = false }.SerializeLine();
         Assert.False(AgentMessage.DeserializeLine(line)!.GameFitToScreen);
         Assert.Null(AgentMessage.DeserializeLine(new AgentMessage().SerializeLine())!.GameFitToScreen);
+
+        var syncLine = new AgentMessage
+        {
+            Type = AgentMessageType.SyncGameWindows,
+            GameWindows = new List<GameWindowSpec>
+            {
+                new() { Process = "YuanShen.exe" },
+                new() { Process = "Custom.exe", FitToScreen = false }
+            }
+        }.SerializeLine();
+        var decoded = AgentMessage.DeserializeLine(syncLine)!;
+        Assert.Equal(AgentMessageType.SyncGameWindows, decoded.Type);
+        Assert.Equal(2, decoded.GameWindows!.Count);
+        Assert.Equal("YuanShen.exe", decoded.GameWindows[0].Process);
+        Assert.False(decoded.GameWindows[1].FitToScreen);
+    }
+
+    [Fact]
+    public void StrictOversized_MatchesUnmaximizedFullClientWindow()
+    {
+        var window = new Rectangle(-8, -31, 1936, 1119);
+        var target = GameWindowFitter.ComputeStrictOversizedTarget(window, new Size(1920, 1080), Monitor, hasFrame: true, isMaximized: false);
+        Assert.Equal(Monitor, target);
+    }
+
+    [Fact]
+    public void StrictOversized_IgnoresMaximizedOrWorkAreaApps()
+    {
+        var maximized = new Rectangle(-8, -8, 1936, 1048);
+        Assert.Null(GameWindowFitter.ComputeStrictOversizedTarget(maximized, new Size(1920, 1001), Monitor, hasFrame: true, isMaximized: true));
+
+        var workAreaClamped = new Rectangle(0, 0, 1920, 1032);
+        Assert.Null(GameWindowFitter.ComputeStrictOversizedTarget(workAreaClamped, new Size(1904, 985), Monitor, hasFrame: true, isMaximized: false));
+    }
+
+    [Fact]
+    public void EvaluateWindow_HandlesManualUnknownKnownAndOptOutGames()
+    {
+        var rules = new List<GameWindowFitRule>
+        {
+            new(new GameWindowSpec { Process = "YuanShen.exe" }, FitToScreen: true, ScriptId: "bettergi"),
+            new(new GameWindowSpec { Process = "StarRail.exe" }, FitToScreen: true),
+            new(new GameWindowSpec { Process = "NoTouch.exe" }, FitToScreen: false)
+        };
+
+        var fullWindow = new Rectangle(-8, -31, 1936, 1119);
+        var clampedWindow = new Rectangle(0, 0, 1920, 1032);
+
+        // Manually opened unknown 1080p windowed game -> caught by strict rule.
+        var unknownGame = GameWindowFitter.EvaluateWindow(
+            "SomeNewGame.exe", "Game", fullWindow, new Size(1920, 1080), Monitor, WorkArea,
+            hasFrame: true, isMaximized: false, rules, fitUnknownOversizedWindows: true);
+        Assert.Equal(Monitor, unknownGame.Target);
+        Assert.Null(unknownGame.ScriptId);
+
+        // Normal maximized desktop app -> untouched.
+        var browser = GameWindowFitter.EvaluateWindow(
+            "msedge.exe", "Edge", new Rectangle(-8, -8, 1936, 1048), new Size(1920, 1001), Monitor, WorkArea,
+            hasFrame: true, isMaximized: true, rules, fitUnknownOversizedWindows: true);
+        Assert.Null(browser.Target);
+
+        // Manually opened known game clamped to work area -> caught by known rule.
+        var manualKnown = GameWindowFitter.EvaluateWindow(
+            "StarRail.exe", "Honkai: Star Rail", clampedWindow, new Size(1904, 985), Monitor, WorkArea,
+            hasFrame: true, isMaximized: false, rules, fitUnknownOversizedWindows: true);
+        Assert.Equal(Monitor, manualKnown.Target);
+        Assert.Null(manualKnown.ScriptId);
+
+        // Active script's game -> attributes log to that ScriptId.
+        var activeScriptGame = GameWindowFitter.EvaluateWindow(
+            "YuanShen.exe", "原神", fullWindow, new Size(1920, 1080), Monitor, WorkArea,
+            hasFrame: true, isMaximized: false, rules, fitUnknownOversizedWindows: true);
+        Assert.Equal(Monitor, activeScriptGame.Target);
+        Assert.Equal("bettergi", activeScriptGame.ScriptId);
+
+        // Opt-out overrides even strict oversized fitting.
+        var optOut = GameWindowFitter.EvaluateWindow(
+            "NoTouch.exe", "NoTouch", fullWindow, new Size(1920, 1080), Monitor, WorkArea,
+            hasFrame: true, isMaximized: false, rules, fitUnknownOversizedWindows: true);
+        Assert.Null(optOut.Target);
     }
 }
