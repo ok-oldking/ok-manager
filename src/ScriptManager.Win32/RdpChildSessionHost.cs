@@ -1249,6 +1249,151 @@ public sealed class RdpChildSessionHost : IDisposable
         }
     }
 
+    private enum CaptionIconKind
+    {
+        Minimize,
+        Maximize,
+        Restore,
+        Close
+    }
+
+    private sealed class NoFocusButton : Button
+    {
+        public NoFocusButton()
+        {
+            SetStyle(ControlStyles.Selectable, false);
+        }
+
+        protected override bool ShowFocusCues => false;
+    }
+
+    private sealed class CaptionButton : Control
+    {
+        private readonly Color _hoverColor;
+        private readonly Color _downColor;
+        private CaptionIconKind _iconKind;
+        private bool _hovered;
+        private bool _pressed;
+
+        public CaptionButton(CaptionIconKind iconKind, string accessibleName, Color hoverColor, Color downColor)
+        {
+            _iconKind = iconKind;
+            _hoverColor = hoverColor;
+            _downColor = downColor;
+            AccessibleName = accessibleName;
+            AccessibleRole = AccessibleRole.PushButton;
+            Dock = DockStyle.Right;
+            SetStyle(ControlStyles.Selectable, false);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.FromArgb(24, 24, 27);
+            Cursor = Cursors.Hand;
+        }
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public CaptionIconKind IconKind
+        {
+            get => _iconKind;
+            set
+            {
+                if (_iconKind == value) return;
+                _iconKind = value;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hovered = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hovered = false;
+            _pressed = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+            {
+                _pressed = true;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Left)
+            {
+                _pressed = false;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var bg = _pressed
+                ? _downColor
+                : _hovered
+                    ? _hoverColor
+                    : (Parent?.BackColor ?? Color.FromArgb(24, 24, 27));
+            using (var bgBrush = new SolidBrush(bg))
+            {
+                g.FillRectangle(bgBrush, ClientRectangle);
+            }
+
+            var scale = DeviceDpi / 96f;
+            var size = Math.Max(10, (int)Math.Round(10 * scale));
+            var stroke = Math.Max(1f, 1.15f * scale);
+            var cx = Width / 2;
+            var cy = Height / 2;
+            var left = cx - size / 2;
+            var top = cy - size / 2;
+
+            using var pen = new Pen(Color.FromArgb(232, 232, 238), stroke);
+            switch (_iconKind)
+            {
+                case CaptionIconKind.Minimize:
+                    g.SmoothingMode = SmoothingMode.None;
+                    g.DrawLine(pen, left, cy, left + size, cy);
+                    break;
+
+                case CaptionIconKind.Maximize:
+                    g.SmoothingMode = SmoothingMode.None;
+                    g.DrawRectangle(pen, left, top, size, size);
+                    break;
+
+                case CaptionIconKind.Restore:
+                {
+                    g.SmoothingMode = SmoothingMode.None;
+                    var offset = Math.Max(2, (int)Math.Round(2 * scale));
+                    var box = size - offset;
+                    // Back square (top-right)
+                    g.DrawLine(pen, left + offset, top, left + size, top);
+                    g.DrawLine(pen, left + size, top, left + size, top + box);
+                    // Front square (bottom-left)
+                    g.DrawRectangle(pen, left, top + offset, box, box);
+                    break;
+                }
+
+                case CaptionIconKind.Close:
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    g.DrawLine(pen, left, top, left + size, top + size);
+                    g.DrawLine(pen, left + size, top, left, top + size);
+                    break;
+            }
+        }
+    }
+
     private sealed class RdpHostForm : Form
     {
         private readonly string _clsid;
@@ -1259,9 +1404,9 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly Label _resolutionLabel;
         private readonly Panel _fullScreenHost;
         private readonly Button _fullScreenButton;
-        private readonly Button _minimizeButton;
-        private readonly Button _maximizeButton;
-        private readonly Button _closeButton;
+        private readonly CaptionButton _minimizeButton;
+        private readonly CaptionButton _maximizeButton;
+        private readonly CaptionButton _closeButton;
         private readonly Panel _viewportHost;
         private readonly FullScreenExitOverlayForm _exitOverlay;
         private readonly System.Windows.Forms.Timer _fullScreenHoverTimer;
@@ -1370,17 +1515,17 @@ public sealed class RdpChildSessionHost : IDisposable
             _resolutionLabel.MouseDown += OnTitleBarMouseDown;
             _resolutionLabel.DoubleClick += (_, _) => ToggleMaximize();
 
-            _closeButton = CreateCaptionButton("✕", Color.FromArgb(196, 43, 28), Color.FromArgb(170, 34, 22));
+            _closeButton = new CaptionButton(CaptionIconKind.Close, "Close", Color.FromArgb(196, 43, 28), Color.FromArgb(170, 34, 22));
             _closeButton.Click += (_, _) =>
             {
                 SetPreviewVisible(false);
                 UserHidPreview?.Invoke();
             };
 
-            _maximizeButton = CreateCaptionButton("□", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
+            _maximizeButton = new CaptionButton(CaptionIconKind.Maximize, "Maximize", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
             _maximizeButton.Click += (_, _) => ToggleMaximize();
 
-            _minimizeButton = CreateCaptionButton("─", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
+            _minimizeButton = new CaptionButton(CaptionIconKind.Minimize, "Minimize", Color.FromArgb(48, 48, 54), Color.FromArgb(64, 64, 72));
             _minimizeButton.Click += (_, _) =>
             {
                 SetPreviewVisible(false);
@@ -1395,7 +1540,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 BackColor = Color.Transparent
             };
 
-            _fullScreenButton = new Button
+            _fullScreenButton = new NoFocusButton
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
@@ -1606,27 +1751,6 @@ public sealed class RdpChildSessionHost : IDisposable
             }
         }
 
-        private static Button CreateCaptionButton(string glyph, Color hoverColor, Color downColor)
-        {
-            var btn = new Button
-            {
-                Dock = DockStyle.Right,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.Transparent,
-                ForeColor = Color.FromArgb(225, 225, 230),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-                Text = glyph,
-                TextAlign = ContentAlignment.MiddleCenter,
-                UseCompatibleTextRendering = false,
-                Cursor = Cursors.Hand,
-                TabStop = false
-            };
-            btn.FlatAppearance.BorderSize = 0;
-            btn.FlatAppearance.MouseOverBackColor = hoverColor;
-            btn.FlatAppearance.MouseDownBackColor = downColor;
-            return btn;
-        }
-
         private void OnTitleBarMouseDown(object? sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || _isFullScreen)
@@ -1664,7 +1788,9 @@ public sealed class RdpChildSessionHost : IDisposable
             BackColor = isNormal ? Color.FromArgb(58, 58, 64) : Color.Black;
             if (_maximizeButton is not null)
             {
-                _maximizeButton.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+                _maximizeButton.IconKind = WindowState == FormWindowState.Maximized
+                    ? CaptionIconKind.Restore
+                    : CaptionIconKind.Maximize;
             }
             if (IsHandleCreated)
             {
