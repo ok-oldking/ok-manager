@@ -61,6 +61,9 @@ public sealed class SchedulingSettings
     /// <summary>Seconds the user has to cancel the power action.</summary>
     public int PowerActionCountdownSeconds { get; set; } = 60;
 
+    /// <summary>Exit the app automatically when a queue run completes with no failures.</summary>
+    public bool ExitAppOnQueueSuccess { get; set; }
+
     /// <summary>Keep the PC and display from sleeping while the queue runs.</summary>
     public bool KeepAwakeWhileRunning { get; set; } = true;
 
@@ -75,7 +78,12 @@ public sealed class SchedulingSettings
         PowerAction = PowerAction,
         PowerActionOnlyAfterAutoRun = PowerActionOnlyAfterAutoRun,
         PowerActionCountdownSeconds = PowerActionCountdownSeconds,
+        ExitAppOnQueueSuccess = ExitAppOnQueueSuccess,
         KeepAwakeWhileRunning = KeepAwakeWhileRunning,
         LastFiredSlot = LastFiredSlot
     };
+
+    /// <summary>Returns true when the app should exit after a queue run finishes.</summary>
+    public bool ShouldExitAppAfterQueue(bool wasCancelled, bool anyFailed, int ranItemCount, bool powerActionScheduled) =>
+        ExitAppOnQueueSuccess && !wasCancelled && !anyFailed && ranItemCount > 0 && !powerActionScheduled;
 }

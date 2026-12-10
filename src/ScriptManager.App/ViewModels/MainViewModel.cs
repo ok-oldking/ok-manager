@@ -1223,6 +1223,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _queueCts?.Dispose();
             _queueCts = null;
 
+            var scheduling = AppState.Scheduling;
+            var powerActionScheduled = !wasCancelled && runItems.Count > 0 &&
+                scheduling.PowerAction != PostQueuePowerAction.None &&
+                (isAutomatic || !scheduling.PowerActionOnlyAfterAutoRun);
+            var shouldExitOnSuccess = scheduling.ShouldExitAppAfterQueue(
+                wasCancelled, failed, runItems.Count, powerActionScheduled);
+
             if (runItems.Count > 0)
             {
                 await RecordRunHistoryAsync(
@@ -1230,7 +1237,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     queueStartedAt,
                     DateTimeOffset.Now,
                     wasCancelled,
-                    runItems);
+                    runItems,
+                    awaitNotifications: shouldExitOnSuccess);
             }
 
             _queueKeepAwake?.Dispose();
@@ -1247,12 +1255,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            var scheduling = AppState.Scheduling;
-            if (!wasCancelled && runItems.Count > 0 &&
-                scheduling.PowerAction != PostQueuePowerAction.None &&
-                (isAutomatic || !scheduling.PowerActionOnlyAfterAutoRun))
+            if (powerActionScheduled)
             {
                 StartPowerCountdown(scheduling.PowerAction, scheduling.PowerActionCountdownSeconds);
+            }
+            else if (shouldExitOnSuccess && !HasRunningTasks)
+            {
+                _logHub.LogInfo("system", Loc.Get("Sched_ExitOnSuccessLog"), Loc.Get("Common_System"));
+                await SchedulingVm.SaveNowAsync();
+                await NotificationsVm.SaveNowAsync();
+                await MarkUserExitAsync();
+                ReleasePreRunKeepAwake();
+                RequestExitHandler?.Invoke();
             }
         }
     }
@@ -1304,6 +1318,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>Set by the main window: shows the always-on-top power countdown.</summary>
     public Action<PowerCountdownViewModel>? ShowPowerCountdownHandler { get; set; }
+
+    /// <summary>Set by the application host: exits the app cleanly without a confirmation dialog.</summary>
+    public Action? RequestExitHandler { get; set; }
 
     private async Task<ScriptRunResult> RunEmulatorTargetAsync(
         ScriptItemViewModel script,
@@ -1679,7 +1696,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         DateTimeOffset startedAt,
         DateTimeOffset endedAt,
         bool wasCancelled,
-        IReadOnlyList<RunHistoryItem> items)
+        IReadOnlyList<RunHistoryItem> items,
+        bool awaitNotifications = false)
     {
         try
         {
@@ -1695,7 +1713,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             };
             await _runHistoryStore.AddAsync(entry);
             ReportsVm.PrependRun(entry);
-            _ = _notificationService.NotifyRunAsync(entry);
+            var notifyTask = _notificationService.NotifyRunAsync(entry);
+            if (awaitNotifications)
+            {
+                await Task.WhenAny(notifyTask, Task.Delay(TimeSpan.FromSeconds(10)));
+            }
         }
         catch (Exception ex)
         {

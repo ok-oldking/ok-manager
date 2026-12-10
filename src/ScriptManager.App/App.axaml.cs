@@ -52,6 +52,13 @@ public partial class App : Application
 
             SetupTrayIcon(desktop, mainWindow, mainVm);
 
+            mainVm.RequestExitHandler = () => Dispatcher.UIThread.Post(() =>
+            {
+                if (_isExiting) return;
+                _isExiting = true;
+                desktop.Shutdown();
+            });
+
             mainWindow.Closing += async (_, e) =>
             {
                 if (!_isExiting && e.CloseReason == WindowCloseReason.WindowClosing)

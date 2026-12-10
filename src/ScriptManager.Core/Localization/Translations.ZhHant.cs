@@ -687,6 +687,9 @@ internal static partial class Translations
         ["Sched_Minutes"] = "{0} 分鐘",
         ["Sched_OnlyAfterAuto"] = "僅在自動執行後進行",
         ["Sched_OnlyAfterAutoDesc"] = "手動啟動佇列時不進行此操作，避免關掉你正在使用的電腦。",
+        ["Sched_ExitOnSuccess"] = "佇列成功完成後結束 OK腳本管家",
+        ["Sched_ExitOnSuccessDesc"] = "佇列中所有專案都成功完成後自動結束軟體；有專案失敗、手動停止或已觸發上方電源操作時不結束。",
+        ["Sched_ExitOnSuccessLog"] = "佇列已全部成功完成，正在結束 OK腳本管家。",
         ["Sched_KeepAwake"] = "佇列執行時阻止電腦睡眠",
         ["Sched_KeepAwakeDesc"] = "防止執行途中電腦睡眠或關閉螢幕。不會修改電源設定。",
         ["Sched_CountdownTitle"] = "佇列已完成 · {0}",

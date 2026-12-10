@@ -687,6 +687,9 @@ internal static partial class Translations
         ["Sched_Minutes"] = "{0} 分钟",
         ["Sched_OnlyAfterAuto"] = "仅在自动运行后执行",
         ["Sched_OnlyAfterAutoDesc"] = "手动启动队列时不执行此操作，避免关掉你正在使用的电脑。",
+        ["Sched_ExitOnSuccess"] = "队列成功完成后退出 OK脚本管家",
+        ["Sched_ExitOnSuccessDesc"] = "队列中所有项目都成功完成后自动退出软件；有项目失败、手动停止或已触发上方电源操作时不退出。",
+        ["Sched_ExitOnSuccessLog"] = "队列已全部成功完成，正在退出 OK脚本管家。",
         ["Sched_KeepAwake"] = "队列运行时阻止电脑睡眠",
         ["Sched_KeepAwakeDesc"] = "防止运行途中电脑睡眠或关闭屏幕。不会修改电源设置。",
         ["Sched_CountdownTitle"] = "队列已完成 · {0}",

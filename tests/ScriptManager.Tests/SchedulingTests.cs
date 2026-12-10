@@ -167,4 +167,33 @@ public sealed class SchedulingTests
         Assert.Equal("2026-12-06T23:59:00", calendar[1].Element(ns + "StartBoundary")?.Value);
         Assert.Equal("1", calendar[1].Descendants(ns + "WeeksInterval").Single().Value);
     }
+
+    [Fact]
+    public void ExitAppOnQueueSuccess_DefaultsToFalse_AndClones()
+    {
+        var settings = new SchedulingSettings();
+        Assert.False(settings.ExitAppOnQueueSuccess);
+
+        settings.ExitAppOnQueueSuccess = true;
+        Assert.True(settings.Clone().ExitAppOnQueueSuccess);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, 1, false, false)]
+    [InlineData(true, false, false, 1, false, true)]
+    [InlineData(true, true, false, 1, false, false)]
+    [InlineData(true, false, true, 1, false, false)]
+    [InlineData(true, false, false, 0, false, false)]
+    [InlineData(true, false, false, 1, true, false)]
+    public void ShouldExitAppAfterQueue_OnlyExitsOnCleanNonEmptySuccessWithoutPowerAction(
+        bool exitEnabled,
+        bool wasCancelled,
+        bool anyFailed,
+        int ranItemCount,
+        bool powerActionScheduled,
+        bool expected)
+    {
+        var settings = new SchedulingSettings { ExitAppOnQueueSuccess = exitEnabled };
+        Assert.Equal(expected, settings.ShouldExitAppAfterQueue(wasCancelled, anyFailed, ranItemCount, powerActionScheduled));
+    }
 }

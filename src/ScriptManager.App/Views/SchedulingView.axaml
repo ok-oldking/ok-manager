@@ -218,6 +218,18 @@
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_ExitOnSuccess], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding [Sched_ExitOnSuccessDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{Binding [Sched_ExitOnSuccess], Source={x:Static loc:Loc.Instance}}"
+                                      IsChecked="{Binding ExitAppOnQueueSuccess}" />
+                    </Grid>
+
+                    <Separator />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding [Sched_KeepAwake], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding [Sched_KeepAwakeDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>

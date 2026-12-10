@@ -167,6 +167,9 @@ public partial class SchedulingViewModel : ViewModelBase
     private NumberChoice _selectedCountdown;
 
     [ObservableProperty]
+    private bool _exitAppOnQueueSuccess;
+
+    [ObservableProperty]
     private bool _keepAwakeWhileRunning;
 
     public bool HasPowerAction => SelectedPowerAction.Action != PostQueuePowerAction.None;
@@ -264,6 +267,7 @@ public partial class SchedulingViewModel : ViewModelBase
             SelectedPowerAction = PowerActions.FirstOrDefault(o => o.Action == s.PowerAction) ?? PowerActions[0];
             PowerActionOnlyAfterAutoRun = s.PowerActionOnlyAfterAutoRun;
             SelectedCountdown = Closest(CountdownOptions, s.PowerActionCountdownSeconds, o => o.Value);
+            ExitAppOnQueueSuccess = s.ExitAppOnQueueSuccess;
             KeepAwakeWhileRunning = s.KeepAwakeWhileRunning;
 
             // One daily time; older state may hold several, of which the first is kept.
@@ -495,6 +499,13 @@ public partial class SchedulingViewModel : ViewModelBase
     {
         if (_isLoading || value is null) return;
         _appState.Scheduling.PowerActionCountdownSeconds = value.Value;
+        await SaveSettingsAsync();
+    }
+
+    async partial void OnExitAppOnQueueSuccessChanged(bool value)
+    {
+        if (_isLoading) return;
+        _appState.Scheduling.ExitAppOnQueueSuccess = value;
         await SaveSettingsAsync();
     }
 

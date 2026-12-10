@@ -687,6 +687,9 @@ internal static partial class Translations
         ["Sched_Minutes"] = "{0} minutes",
         ["Sched_OnlyAfterAuto"] = "Only after automatic runs",
         ["Sched_OnlyAfterAutoDesc"] = "Skip the action when you start the queue yourself, so a manual run never turns off the PC you are using.",
+        ["Sched_ExitOnSuccess"] = "Exit OK-Manager after the queue succeeds",
+        ["Sched_ExitOnSuccessDesc"] = "Automatically exit the app when every queued project succeeds; skipped if any project fails, the queue is stopped, or a power action above runs.",
+        ["Sched_ExitOnSuccessLog"] = "Queue finished successfully; exiting OK-Manager.",
         ["Sched_KeepAwake"] = "Keep the PC awake while the queue runs",
         ["Sched_KeepAwakeDesc"] = "Stops Windows from sleeping or turning the display off in the middle of a run. Power settings are not changed.",
         ["Sched_CountdownTitle"] = "Queue finished · {0}",
