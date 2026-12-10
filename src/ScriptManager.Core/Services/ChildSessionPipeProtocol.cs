@@ -25,13 +25,29 @@ public enum AgentMessageType
     CaptureNow,
 
     /// <summary>Host → agent: sync known game window specs for session-wide borderless fitting.</summary>
-    SyncGameWindows
+    SyncGameWindows,
+
+    /// <summary>Host → agent: press a Windows shortcut inside the Child Session (<see cref="AgentMessage.Shortcut"/>).</summary>
+    SendShortcut
+}
+
+/// <summary>Shortcuts the preview window can press inside the Child Session, where Alt+Tab and Win stay on the main desktop.</summary>
+public static class ChildSessionShortcuts
+{
+    /// <summary>Ctrl+Alt+Tab: the window switcher, which stays open until a window is clicked.</summary>
+    public const string WindowSwitcher = "WindowSwitcher";
+
+    /// <summary>The Windows key: Start menu.</summary>
+    public const string Start = "Start";
 }
 
 public sealed class AgentMessage
 {
     public AgentMessageType Type { get; set; }
     public string? RequestId { get; set; }
+
+    /// <summary>SendShortcut: one of <see cref="ChildSessionShortcuts"/>.</summary>
+    public string? Shortcut { get; set; }
     public string? ScriptId { get; set; }
     public string? Executable { get; set; }
     public string? Arguments { get; set; }

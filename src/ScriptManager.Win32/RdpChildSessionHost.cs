@@ -12,6 +12,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
+using ScriptManager.Core.Services;
 
 namespace ScriptManager.Win32;
 
@@ -44,6 +45,9 @@ public sealed class RdpChildSessionHost : IDisposable
 
     public event Action<ChildSessionConnectionState, string>? StateChanged;
     public event Action<bool>? PreviewVisibilityChanged;
+
+    /// <summary>The preview's Switch window / Start button was clicked (see <see cref="ChildSessionShortcuts"/>).</summary>
+    public event Action<string>? ShortcutRequested;
 
     public sealed record RdpLoopbackCredential(
         string UserName,
@@ -250,6 +254,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 IsDesktopReady = false;
                 UpdateState(ChildSessionConnectionState.Error, $"RDP 严重错误（错误码 {code}）。");
             };
+            _form.ShortcutRequested += shortcut => ShortcutRequested?.Invoke(shortcut);
             _form.UserHidPreview += () =>
             {
                 IsPreviewVisible = false;
@@ -1651,6 +1656,11 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly Label _resolutionLabel;
         private readonly Panel _fullScreenHost;
         private readonly Button _fullScreenButton;
+        private readonly Panel _switcherHost;
+        private readonly Button _switcherButton;
+        private readonly Panel _startHost;
+        private readonly Button _startButton;
+        private readonly ToolTip _barToolTip = new();
         private readonly CaptionButton _minimizeButton;
         private readonly CaptionButton _maximizeButton;
         private readonly CaptionButton _closeButton;
@@ -1680,6 +1690,9 @@ public sealed class RdpChildSessionHost : IDisposable
         public event Action<int, int, string>? RdpDisconnected;
         public event Action<int>? RdpFatalError;
         public event Action? UserHidPreview;
+
+        /// <summary>A title-bar shortcut button was clicked (see <see cref="ChildSessionShortcuts"/>).</summary>
+        public event Action<string>? ShortcutRequested;
 
         public RdpHostForm(string clsid)
         {
@@ -1808,10 +1821,16 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenButton.Click += (_, _) => EnterFullScreen();
             _fullScreenHost.Controls.Add(_fullScreenButton);
 
+            // Alt+Tab and the Windows key stay on the main desktop, so these press them inside the Child Session.
+            (_switcherHost, _switcherButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.WindowSwitcher));
+            (_startHost, _startButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.Start));
+
             // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
             _topBar.Controls.Add(_resolutionLabel);
             _topBar.Controls.Add(_titleLabel);
             _topBar.Controls.Add(_iconBox);
+            _topBar.Controls.Add(_startHost);
+            _topBar.Controls.Add(_switcherHost);
             _topBar.Controls.Add(_fullScreenHost);
             _topBar.Controls.Add(_minimizeButton);
             _topBar.Controls.Add(_maximizeButton);
@@ -2169,6 +2188,52 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
             _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
+            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton) })
+            {
+                barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
+                barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
+                barButton.MinimumSize = new Size(0, barHeight - fsPadY * 2);
+            }
+        }
+
+        /// <summary>A title-bar button styled like Full Screen, in its own right-docked padded host.</summary>
+        private static (Panel Host, Button Button) CreateBarButton(Action onClick)
+        {
+            var host = new Panel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.Transparent
+            };
+            var button = new NoFocusButton
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(42, 42, 48),
+                ForeColor = Color.FromArgb(240, 240, 245),
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseCompatibleTextRendering = false,
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            button.FlatAppearance.BorderColor = Color.FromArgb(68, 68, 76);
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(62, 62, 70);
+            button.FlatAppearance.MouseDownBackColor = Color.FromArgb(78, 78, 88);
+            button.Click += (_, _) => onClick();
+            host.Controls.Add(button);
+            return (host, button);
+        }
+
+        private void RequestShortcut(string shortcut)
+        {
+            ShortcutRequested?.Invoke(shortcut);
+            // Hand the keyboard to the session so the switcher or Start menu can be used right away.
+            try { _axHost.Focus(); } catch { /* not connected yet */ }
         }
 
         private void UpdatePreviewLocalization()
@@ -2177,6 +2242,10 @@ public sealed class RdpChildSessionHost : IDisposable
             Text = title;
             _titleLabel.Text = title;
             _fullScreenButton.Text = $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
+            _switcherButton.Text = $"⧉  {Loc.Get("Child_PreviewSwitchWindow")}";
+            _startButton.Text = $"⊞  {Loc.Get("Child_PreviewStart")}";
+            _barToolTip.SetToolTip(_switcherButton, Loc.Get("Child_PreviewSwitchWindowTip"));
+            _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
             ApplyTopBarDpiLayout();
             _exitOverlay.UpdateLocalization();
             if (_isFullScreen && !_fullScreenBounds.IsEmpty)

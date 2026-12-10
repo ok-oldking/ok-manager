@@ -178,6 +178,18 @@ public sealed class ExecutionAndPipeTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(env.ScheduleServiceStatus));
     }
 
+    [Fact]
+    public void ShortcutMessage_SurvivesThePipe()
+    {
+        var line = new AgentMessage { Type = AgentMessageType.SendShortcut, Shortcut = ChildSessionShortcuts.WindowSwitcher }.SerializeLine();
+        var back = AgentMessage.DeserializeLine(line);
+
+        Assert.NotNull(back);
+        Assert.Equal(AgentMessageType.SendShortcut, back!.Type);
+        Assert.Equal(ChildSessionShortcuts.WindowSwitcher, back.Shortcut);
+        Assert.DoesNotContain('\n', line);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempRoot, recursive: true); } catch { }

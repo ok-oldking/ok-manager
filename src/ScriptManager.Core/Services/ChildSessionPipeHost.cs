@@ -230,6 +230,14 @@ public sealed class ChildSessionPipeHost : IDisposable
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Asks the agent to press <paramref name="shortcut"/> (see <see cref="ChildSessionShortcuts"/>); false when no agent is connected.</summary>
+    public async Task<bool> SendShortcutAsync(string shortcut, CancellationToken cancellationToken = default)
+    {
+        if (!IsAgentConnected) return false;
+        await SendAsync(new AgentMessage { Type = AgentMessageType.SendShortcut, Shortcut = shortcut }, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     private async Task SendAsync(AgentMessage message, CancellationToken cancellationToken)
     {
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);

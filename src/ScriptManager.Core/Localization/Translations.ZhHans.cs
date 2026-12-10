@@ -378,6 +378,10 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "显示预览",
         ["Child_PreviewWindowTitle"] = "OK脚本管家 — Windows 子会话预览",
         ["Child_PreviewFullScreen"] = "全屏",
+        ["Child_PreviewSwitchWindow"] = "切换窗口",
+        ["Child_PreviewSwitchWindowTip"] = "在子会话中打开窗口切换器（Alt+Tab 只作用于你自己的桌面），点击窗口即可切换",
+        ["Child_PreviewStart"] = "开始",
+        ["Child_PreviewStartTip"] = "在子会话中按下 Win 键，打开子会话的开始菜单",
         ["Child_PreviewExitFullScreen"] = "退出全屏",
         ["Child_HidePreviewBtn"] = "隐藏预览",
         ["Child_NotChecked"] = "未检测",

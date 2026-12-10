@@ -68,7 +68,22 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         };
 
         _rdpHost.PreviewVisibilityChanged += visible => PreviewVisibilityChanged?.Invoke(visible);
+        _rdpHost.ShortcutRequested += shortcut => _ = SendShortcutAsync(shortcut);
         _pipeHost.AgentConnectionChanged += connected => AgentConnectionChanged?.Invoke(connected);
+    }
+
+    /// <summary>Presses a preview title-bar shortcut inside the Child Session through the agent. Never throws.</summary>
+    private async Task SendShortcutAsync(string shortcut)
+    {
+        try
+        {
+            if (!await _pipeHost.SendShortcutAsync(shortcut).ConfigureAwait(false))
+                _logs.LogWarning("child-session", "子会话代理未连接，无法发送快捷键。", "子会话");
+        }
+        catch (Exception ex)
+        {
+            _logs.LogWarning("child-session", $"发送子会话快捷键失败：{ex.Message}", "子会话");
+        }
     }
 
     public ChildSessionEnvironmentStatus CheckEnvironment()

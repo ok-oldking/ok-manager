@@ -378,6 +378,10 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "顯示預覽",
         ["Child_PreviewWindowTitle"] = "OK腳本管家 — Windows 子工作階段預覽",
         ["Child_PreviewFullScreen"] = "全螢幕",
+        ["Child_PreviewSwitchWindow"] = "切換視窗",
+        ["Child_PreviewSwitchWindowTip"] = "在子工作階段中開啟視窗切換器（Alt+Tab 只作用於你自己的桌面），點擊視窗即可切換",
+        ["Child_PreviewStart"] = "開始",
+        ["Child_PreviewStartTip"] = "在子工作階段中按下 Win 鍵，開啟子工作階段的開始功能表",
         ["Child_PreviewExitFullScreen"] = "結束全螢幕",
         ["Child_HidePreviewBtn"] = "隱藏預覽",
         ["Child_NotChecked"] = "未偵測",

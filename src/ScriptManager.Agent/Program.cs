@@ -109,6 +109,21 @@ internal static class Program
                         UpdateSyncedGameWindows(msg.GameWindows);
                         break;
 
+                    case AgentMessageType.SendShortcut:
+                        var shortcutError = KeyboardShortcuts.Press(msg.Shortcut);
+                        if (shortcutError is not null)
+                        {
+                            _ = SendAsync(new AgentMessage
+                            {
+                                Type = AgentMessageType.Log,
+                                ScriptId = "child-session",
+                                LogLevel = LogLevelKind.Warning,
+                                LogSource = "ChildAgent",
+                                Message = shortcutError
+                            });
+                        }
+                        break;
+
                     case AgentMessageType.Shutdown:
                         receivedShutdown = true;
                         StopAllScripts();
