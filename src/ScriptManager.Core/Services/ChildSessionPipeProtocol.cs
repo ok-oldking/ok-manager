@@ -59,6 +59,9 @@ public sealed class AgentMessage
     public string? GameProcess { get; set; }
     public string? GameTitle { get; set; }
 
+    /// <summary>StartScript: false = do not make an oversized game window borderless (see <see cref="GameWindowSpec.FitToScreen"/>).</summary>
+    public bool? GameFitToScreen { get; set; }
+
     /// <summary>Frame: the saved screenshot.</summary>
     public int FrameSequence { get; set; }
     public DateTimeOffset? FrameTime { get; set; }

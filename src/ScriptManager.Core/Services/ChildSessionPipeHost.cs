@@ -141,7 +141,8 @@ public sealed class ChildSessionPipeHost : IDisposable
                 CaptureIntervalMs = capture is null ? 0 : (int)capture.Interval.TotalMilliseconds,
                 // Also needed without capture: the agent does not wait for the game's processes.
                 GameProcess = capture?.GameWindow?.Process ?? manifest.GameWindow?.Process,
-                GameTitle = capture?.GameWindow?.Title ?? manifest.GameWindow?.Title
+                GameTitle = capture?.GameWindow?.Title ?? manifest.GameWindow?.Title,
+                GameFitToScreen = manifest.GameWindow?.FitToScreen ?? capture?.GameWindow?.FitToScreen
             }, cancellationToken).ConfigureAwait(false);
 
             using var reg = cancellationToken.Register(() =>

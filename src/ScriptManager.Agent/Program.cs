@@ -288,6 +288,23 @@ internal static class Program
             if (managed.Job is { } watchedJob)
                 _ = gameTracker.Watch(watchedJob, watchCts.Token);
 
+            // A windowed game as large as the session desktop cannot fit with its title bar, which
+            // breaks the script's capture; make such a window borderless (#fit-to-screen).
+            var fitSpec = new GameWindowSpec { Process = request.GameProcess, Title = request.GameTitle };
+            if (request.GameFitToScreen != false && !fitSpec.IsEmpty &&
+                ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
+            {
+                var fitter = new GameWindowFitter(fitSpec, message => _ = SendAsync(new AgentMessage
+                {
+                    Type = AgentMessageType.Log,
+                    ScriptId = scriptId,
+                    LogLevel = LogLevelKind.Info,
+                    LogSource = "ChildAgent",
+                    Message = message
+                }));
+                _ = Task.Run(() => fitter.RunAsync(TimeSpan.FromSeconds(2), watchCts.Token));
+            }
+
             try
             {
                 await process.WaitForExitAsync(managed.Cts.Token).ConfigureAwait(false);

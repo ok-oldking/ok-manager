@@ -12,6 +12,14 @@ public sealed class GameWindowSpec
     /// <summary>Window title substrings separated by '|', e.g. "鸣潮|Wuthering Waves" (case-insensitive).</summary>
     public string? Title { get; set; }
 
+    /// <summary>
+    /// Child Session only: when the game's windowed frame (title bar + borders) does not fit the
+    /// session desktop, e.g. a 1920x1080 client in a 1920x1080 session, remove the frame and move the
+    /// window to the screen origin so the whole client area is visible and capturable.
+    /// Null/true = on; false = never touch the game window.
+    /// </summary>
+    public bool? FitToScreen { get; set; }
+
     public bool IsEmpty => string.IsNullOrWhiteSpace(Process) && string.IsNullOrWhiteSpace(Title);
 
     public bool Matches(string? processFileName, string? windowTitle)
