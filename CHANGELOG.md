@@ -3,6 +3,12 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.39 (2026-12-10)
+- Projects: each card has a ▶ Run button that runs that project's tasks on its own, like the queue does, with a Stop button while it runs; Start Queue is disabled meanwhile. Run Report moved into the ⋯ menu, and the card and queue buttons now show tooltips.
+- Notifications: added a QQ bot channel (OneBot v11, e.g. NapCat or LLOneBot) that sends to QQ users and groups (#38).
+- Notifications: added an optional "When each project starts" notification, off by default (#38).
+- ok-script projects: the task picker shows each task's own name in the app's language (for example 📅 每日任务) instead of its class name.
+
 ## v0.1.38 (2026-12-10)
 - Child Session: waits up to 60 seconds (was 15) for the agent to connect after it is launched, so slower machines no longer log the Child Session off before the project starts (#41).
 - Projects: added MaaFgo (Fate/Grand Order, emulator) with Mirror酱, GitHub and netdisk downloads (#39).
