@@ -18,15 +18,23 @@ jobs:
           - os: win
             arch: x64
             filename: 'OK-Manager-*-setup.exe'
+            rid: ok-manager
           - os: win
             arch: ''
             filename: 'OK-Manager-*-update.7z'
+            rid: ok-manager
+          # Full package for users who skipped releases (the update package then lacks files): a separate
+          # resource, so the app can fetch it through MirrorChyan instead of GitHub (#51).
+          - os: win
+            arch: ''
+            filename: 'OK-Manager-*-full.7z'
+            rid: ok-manager-full
     steps:
       - uses: MirrorChyan/uploading-action@v1
         with:
           filetype: latest-release
           filename: ${{ matrix.filename }}
-          mirrorchyan_rid: ok-manager
+          mirrorchyan_rid: ${{ matrix.rid }}
           tag: ${{ inputs.tag }}
 
           os: ${{ matrix.os }}
