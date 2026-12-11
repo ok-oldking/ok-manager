@@ -108,6 +108,8 @@ public partial class ChildSessionViewModel : ViewModelBase
     public void RefreshLocalization()
     {
         OnPropertyChanged(nameof(PreviewButtonText));
+        OnPropertyChanged(nameof(QuickPreviewText));
+        OnPropertyChanged(nameof(ConnectionStatusText));
         _suppressSave = true;
         try
         {
@@ -160,11 +162,17 @@ public partial class ChildSessionViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CanConnect))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     [NotifyPropertyChangedFor(nameof(ConnectionStatusText))]
+    [NotifyPropertyChangedFor(nameof(IsConnecting))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionError))]
     private ChildSessionConnectionState _connectionState = ChildSessionConnectionState.Disconnected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewButtonText))]
+    [NotifyPropertyChangedFor(nameof(QuickPreviewText))]
     private bool _isPreviewVisible;
+
+    /// <summary>The sidebar panel's View / Hide button.</summary>
+    public string QuickPreviewText => Loc.Get(IsPreviewVisible ? "Child_QuickHide" : "Child_QuickView");
 
     /// <summary>One button shows or hides the preview window, so it says what it will do.</summary>
     public string PreviewButtonText => Loc.Get(IsPreviewVisible ? "Child_HidePreviewBtn" : "Child_ShowPreviewBtn");
@@ -224,6 +232,8 @@ public partial class ChildSessionViewModel : ViewModelBase
     public bool IsConnected => ConnectionState == ChildSessionConnectionState.Connected;
     public bool CanConnect => IsSystemVersionSupported && ConnectionState is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error;
     public bool CanDisconnect => ConnectionState is ChildSessionConnectionState.Connected or ChildSessionConnectionState.Connecting;
+    public bool IsConnecting => ConnectionState == ChildSessionConnectionState.Connecting;
+    public bool IsConnectionError => ConnectionState == ChildSessionConnectionState.Error;
 
     public string IsWindows64BitDisplay => IsWindows64Bit ? Loc.Get("Common_Yes64Bit") : Loc.Get("Common_No");
     public string IsChildSessionsEnabledDisplay => IsChildSessionsEnabled ? Loc.Get("Common_Enabled") : Loc.Get("Common_Disabled");
@@ -334,6 +344,17 @@ public partial class ChildSessionViewModel : ViewModelBase
         {
             await ConnectHandler();
         }
+    }
+
+    /// <summary>The sidebar panel's Start: connects the Child Session, then opens its view.</summary>
+    [RelayCommand]
+    private async Task StartAndViewAsync()
+    {
+        if (ConnectHandler is null)
+            return;
+        await ConnectHandler();
+        if (IsConnected)
+            ShowPreview();
     }
 
     [RelayCommand]
