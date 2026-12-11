@@ -2709,6 +2709,20 @@ public sealed class RdpChildSessionHost : IDisposable
                 catch { }
             }
 
+            try
+            {
+                // Loopback has no bandwidth limit: declare a LAN link so network auto-detect never
+                // lowers quality or frame rate. Must be set before Connect().
+                dynamic adv = rdp.AdvancedSettings9;
+                adv.BandwidthDetection = false;
+                adv.NetworkConnectionType = 6u; // CONNECTION_TYPE_LAN
+                DiagnosticLog?.Invoke("已设置 NetworkConnectionType = LAN。");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"配置 NetworkConnectionType 失败（忽略）: {ex.Message}");
+            }
+
             TryEnableCredentialSaving(rdp);
             LayoutViewport();
 

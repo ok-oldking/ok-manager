@@ -137,6 +137,31 @@ public sealed class ChildSessionSupportTests
         Assert.Equal(expected, ChildSessionEnvironmentService.EvaluateRdpHardwareGpuPolicyValue(rawValue));
     }
 
+    [Theory]
+    [InlineData(15, 60)]
+    [InlineData(16, 60)]
+    [InlineData(1, 60)]
+    [InlineData(17, 30)]
+    [InlineData(33, 30)]
+    [InlineData(0, 30)]
+    [InlineData("15", 30)]
+    [InlineData(null, 30)]
+    public void EvaluateSessionFrameRate_ReadsDwmFrameInterval(object? rawValue, int expected)
+    {
+        Assert.Equal(expected, ChildSessionEnvironmentService.EvaluateSessionFrameRate(rawValue));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(null, false)]
+    public void IsImageQualityAtLeastHigh_AcceptsHighAndLossless(object? rawValue, bool expected)
+    {
+        Assert.Equal(expected, ChildSessionEnvironmentService.IsImageQualityAtLeastHigh(rawValue));
+    }
+
     [Fact]
     public void FormatRdpUser_PrefersMicrosoftAccountInternetIdentity()
     {

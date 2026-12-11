@@ -69,7 +69,7 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="{Binding [Child_RdpCardTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
 
-                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Child_LabelConnectionState], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Classes="muted" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ConnectionStatusText}" FontWeight="SemiBold" VerticalAlignment="Center" />
 
@@ -83,6 +83,16 @@
                                    Text="{Binding [Child_Res720pWarning], Source={x:Static loc:Loc.Instance}}"
                                    IsVisible="{Binding IsLowResolutionSelected}"
                                    Foreground="#D97706"
+                                   TextWrapping="Wrap" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Child_LabelFrameRate], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Classes="muted" />
+                        <ComboBox Grid.Row="3" Grid.Column="1"
+                                  Width="240"
+                                  ItemsSource="{Binding FrameRateOptions}"
+                                  SelectedItem="{Binding SelectedFrameRate}" />
+                        <TextBlock Grid.Row="4" Grid.Column="1"
+                                   Text="{Binding [Child_FrameRateHint], Source={x:Static loc:Loc.Instance}}"
+                                   Classes="muted"
                                    TextWrapping="Wrap" />
                     </Grid>
 

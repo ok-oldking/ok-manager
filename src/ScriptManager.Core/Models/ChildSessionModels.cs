@@ -22,6 +22,8 @@ public sealed class ChildSessionEnvironmentStatus
     public bool IsAdministrator { get; init; }
     public bool IsChildSessionsEnabled { get; init; }
     public bool IsRdpHardwareGpuEnabled { get; init; }
+    /// <summary>Frame rate remote sessions run at (DWMFRAMEINTERVAL): 30, the Windows default, or 60.</summary>
+    public int SessionFrameRate { get; init; } = 30;
     public string TermServiceStatus { get; init; } = "Unknown";
     public bool IsTermServiceRunning { get; init; }
     public string ScheduleServiceStatus { get; init; } = "Unknown";
@@ -43,6 +45,11 @@ public sealed record ChildSessionResolutionPreset(
     int Width,
     int Height,
     bool MatchPrimary = false)
+{
+    public override string ToString() => Label;
+}
+
+public sealed record ChildSessionFrameRateOption(string Label, int Fps)
 {
     public override string ToString() => Label;
 }

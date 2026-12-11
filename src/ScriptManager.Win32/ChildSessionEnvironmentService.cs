@@ -276,6 +276,7 @@ public sealed class ChildSessionEnvironmentService
             IsAdministrator = isAdmin,
             IsChildSessionsEnabled = childEnabled,
             IsRdpHardwareGpuEnabled = rdpHardwareGpuEnabled,
+            SessionFrameRate = ReadSessionFrameRate(),
             TermServiceStatus = termStatus,
             IsTermServiceRunning = termRunning,
             ScheduleServiceStatus = schedStatus,
@@ -723,6 +724,19 @@ public sealed class ChildSessionEnvironmentService
             return (false, string.Join(" ", notes));
         }
 
+        try
+        {
+            var encodingChanges = EnsureRdpVideoEncodingPolicies();
+            notes.Add(encodingChanges.Count == 0
+                ? "远程桌面硬件视频编码与高画质策略已处于启用状态。"
+                : $"已启用远程桌面硬件视频编码与高画质策略（{string.Join("，", encodingChanges)}）。");
+        }
+        catch (Exception ex)
+        {
+            // Encoding quality is an optimization; the Child Session works without it.
+            notes.Add($"设置远程桌面视频编码策略失败（忽略）: {ex.Message}");
+        }
+
         return (true, string.Join(" ", notes));
     }
 
@@ -768,6 +782,91 @@ public sealed class ChildSessionEnvironmentService
             return (false, $"启用远程桌面硬件 GPU 策略失败: {ex.Message}");
         }
     }
+
+    internal const string WinStationsSubKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations";
+    internal const string DwmFrameIntervalValueName = "DWMFRAMEINTERVAL";
+    internal const string AvcHardwareEncodeValueName = "AVCHardwareEncodePreferred";
+    internal const string ImageQualityValueName = "ImageQuality";
+    internal const string Avc444ModeValueName = "AVC444ModePreferred";
+
+    /// <summary>DWMFRAMEINTERVAL that lifts remote sessions from the default 30 fps to 60 fps.</summary>
+    public const int DwmFrameInterval60Fps = 15;
+
+    /// <summary>"Configure image quality for RemoteFX Adaptive Graphics": 1 lossless, 2 high, 3 medium (default), 4 low.</summary>
+    public const int ImageQualityHigh = 2;
+
+    /// <summary>The frame rate remote sessions (the Child Session included) run at: 60 or 30, the Windows default.</summary>
+    public static int ReadSessionFrameRate()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(WinStationsSubKey);
+            return EvaluateSessionFrameRate(key?.GetValue(DwmFrameIntervalValueName));
+        }
+        catch
+        {
+            return 30;
+        }
+    }
+
+    /// <summary>60 when DWMFRAMEINTERVAL asks for a frame every 16 ms or less, otherwise the default 30.</summary>
+    public static int EvaluateSessionFrameRate(object? rawValue) => rawValue switch
+    {
+        int i when i is > 0 and <= 16 => 60,
+        _ => 30
+    };
+
+    /// <summary>
+    /// Sets the remote session frame rate to 60 (DWMFRAMEINTERVAL = 15) or back to the Windows default of 30
+    /// (value removed). Takes effect at the Child Session's next logon. Needs administrator rights.
+    /// </summary>
+    public static void SetSessionFrameRate(int fps)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(WinStationsSubKey, writable: true)
+            ?? throw new InvalidOperationException($@"HKLM\{WinStationsSubKey} not found.");
+        if (fps >= 60)
+            key.SetValue(DwmFrameIntervalValueName, DwmFrameInterval60Fps, RegistryValueKind.DWord);
+        else
+            key.DeleteValue(DwmFrameIntervalValueName, throwOnMissingValue: false);
+    }
+
+    /// <summary>
+    /// Makes remote sessions encode video on the GPU (AVCHardwareEncodePreferred = 1) at high image quality
+    /// (ImageQuality = 2) with full color detail (AVC444ModePreferred = 1). At the defaults (Medium quality,
+    /// 4:2:0 color) games look blocky in motion and their UI text blurry, since a game redraws every frame and
+    /// the encoder never refines a still picture. A stricter quality the user chose (Lossless) is kept.
+    /// Returns what was changed; empty when all were already set. Takes effect at the Child Session's next
+    /// logon. Needs administrator rights.
+    /// </summary>
+    public static IReadOnlyList<string> EnsureRdpVideoEncodingPolicies()
+    {
+        var changed = new List<string>();
+        using var key = Registry.LocalMachine.CreateSubKey(TerminalServicesPolicySubKey, writable: true)
+            ?? throw new InvalidOperationException($@"HKLM\{TerminalServicesPolicySubKey} not found.");
+
+        if (key.GetValue(AvcHardwareEncodeValueName) is not int hw || hw != 1)
+        {
+            key.SetValue(AvcHardwareEncodeValueName, 1, RegistryValueKind.DWord);
+            changed.Add($"{AvcHardwareEncodeValueName}=1");
+        }
+
+        if (key.GetValue(Avc444ModeValueName) is not int avc444 || avc444 != 1)
+        {
+            key.SetValue(Avc444ModeValueName, 1, RegistryValueKind.DWord);
+            changed.Add($"{Avc444ModeValueName}=1");
+        }
+
+        if (!IsImageQualityAtLeastHigh(key.GetValue(ImageQualityValueName)))
+        {
+            key.SetValue(ImageQualityValueName, ImageQualityHigh, RegistryValueKind.DWord);
+            changed.Add($"{ImageQualityValueName}={ImageQualityHigh}");
+        }
+
+        return changed;
+    }
+
+    /// <summary>True for ImageQuality 1 (lossless) or 2 (high); unset means the Medium default.</summary>
+    public static bool IsImageQualityAtLeastHigh(object? rawValue) => rawValue is int i && i is 1 or 2;
 
     /// <summary>
     /// Runs repair directly if elevated, otherwise triggers a UAC-elevated self-invocation

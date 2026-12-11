@@ -50,6 +50,7 @@ public partial class ChildSessionViewModel : ViewModelBase
     private readonly AppState _appState;
     private ChildSessionEnvironmentStatus? _lastEnvStatus;
     private bool _suppressSave;
+    private bool _suppressFrameRateChange;
 
     public ChildSessionViewModel(
         StateStoreService stateStore,
@@ -62,6 +63,7 @@ public partial class ChildSessionViewModel : ViewModelBase
         ResolutionPresets = new ObservableCollection<ChildSessionResolutionPreset>();
         PopulateResolutionPresets();
         _selectedResolution = ResolvePresetFromState(appState);
+        _selectedFrameRate = FrameRateOptions[0];
 
         _isSystemVersionSupported = systemSupport?.IsSupported ?? true;
         _systemVersionDisplay = !string.IsNullOrWhiteSpace(systemSupport?.OsDisplayName)
@@ -286,9 +288,51 @@ public partial class ChildSessionViewModel : ViewModelBase
         EffectiveResolutionChanged?.Invoke(GetEffectiveResolution());
     }
 
+    /// <summary>Frame rates the Child Session can run at; Windows defaults remote sessions to 30.</summary>
+    public IReadOnlyList<ChildSessionFrameRateOption> FrameRateOptions { get; } =
+        [new("30 FPS", 30), new("60 FPS", 60)];
+
+    [ObservableProperty]
+    private ChildSessionFrameRateOption _selectedFrameRate;
+
+    /// <summary>Applies a frame rate; returns false when it could not be set (the selection then reverts).</summary>
+    public Func<int, Task<bool>>? SetFrameRateHandler { get; set; }
+
+    partial void OnSelectedFrameRateChanged(ChildSessionFrameRateOption? oldValue, ChildSessionFrameRateOption newValue)
+    {
+        if (_suppressFrameRateChange || newValue is null || SetFrameRateHandler is null)
+            return;
+        _ = ApplyFrameRateAsync(oldValue, newValue);
+    }
+
+    private async Task ApplyFrameRateAsync(ChildSessionFrameRateOption? previous, ChildSessionFrameRateOption requested)
+    {
+        if (await SetFrameRateHandler!(requested.Fps) || previous is null)
+            return;
+        ShowFrameRate(previous.Fps);
+    }
+
+    /// <summary>Shows the frame rate Windows is set to without applying it again.</summary>
+    public void ShowFrameRate(int fps)
+    {
+        var option = FrameRateOptions.FirstOrDefault(o => o.Fps == fps) ?? FrameRateOptions[0];
+        if (ReferenceEquals(option, SelectedFrameRate))
+            return;
+        _suppressFrameRateChange = true;
+        try
+        {
+            SelectedFrameRate = option;
+        }
+        finally
+        {
+            _suppressFrameRateChange = false;
+        }
+    }
+
     public void ApplyEnvironmentStatus(ChildSessionEnvironmentStatus status)
     {
         _lastEnvStatus = status;
+        ShowFrameRate(status.SessionFrameRate);
         IsWindows64Bit = status.IsWindows64Bit;
         IsSystemVersionSupported = status.IsSystemVersionSupported;
         if (!string.IsNullOrWhiteSpace(status.SystemVersionDisplay))

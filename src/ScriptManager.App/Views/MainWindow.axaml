@@ -91,7 +91,7 @@
 
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsConnecting}" MinHeight="3" Height="3" />
 
-                        <Button Classes="accent quick"
+                        <Button Classes="quick"
                                 IsVisible="{Binding !CanDisconnect}"
                                 IsEnabled="{Binding CanConnect}"
                                 Command="{Binding StartAndViewCommand}"

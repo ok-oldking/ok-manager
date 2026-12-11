@@ -365,7 +365,7 @@ internal static partial class Translations
         ["Child_LabelAgentPipe"] = "Session Agent (Named Pipe):",
         ["Child_RdpCardTitle"] = "Loopback RDP Session Control",
         ["Child_LabelConnectionState"] = "Connection Status:",
-        ["Child_LabelResolution"] = "Desktop Resolution:",
+        ["Child_LabelResolution"] = "Desktop Resolution:",        ["Child_LabelFrameRate"] = "Frame Rate:",        ["Child_FrameRateHint"] = "Applies the next time the Child Session signs in. 60 FPS uses more GPU and CPU.",        ["Child_FrameRateSet"] = "Child Session frame rate set to {0} FPS. It applies the next time the Child Session signs in.",        ["Child_FrameRateSetSignOut"] = "Child Session frame rate set to {0} FPS. Sign out of the Child Session and start it again to apply it.",        ["Child_FrameRateSetLog"] = "Child Session frame rate set to {0} FPS.",        ["Child_FrameRateFailed"] = "Could not change the Child Session frame rate: {0}",        ["Child_VideoEncodingSetLog"] = "Turned on GPU video encoding at high image quality for the Child Session ({0}). It applies the next time the Child Session signs in.",        ["Child_VideoEncodingFailed"] = "Could not turn on GPU video encoding for the Child Session: {0}",
         ["Child_ConnectBtn"] = "Connect",
         ["Child_DisconnectBtn"] = "Disconnect",
         ["Child_LogoffOtherSessionsBtn"] = "Log Off Other Sessions",

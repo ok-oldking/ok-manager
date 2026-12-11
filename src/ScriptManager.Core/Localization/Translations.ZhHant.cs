@@ -365,7 +365,7 @@ internal static partial class Translations
         ["Child_LabelAgentPipe"] = "子工作階段代理 (具名管道):",
         ["Child_RdpCardTitle"] = "本機迴路 RDP 工作階段控制",
         ["Child_LabelConnectionState"] = "連線狀態:",
-        ["Child_LabelResolution"] = "桌面解析度:",
+        ["Child_LabelResolution"] = "桌面解析度:",        ["Child_LabelFrameRate"] = "影格率:",        ["Child_FrameRateHint"] = "下次登入子工作階段時生效。60 FPS 會佔用更多 GPU 和 CPU。",        ["Child_FrameRateSet"] = "子工作階段影格率已設為 {0} FPS，下次登入子工作階段時生效。",        ["Child_FrameRateSetSignOut"] = "子工作階段影格率已設為 {0} FPS。請登出子工作階段後重新啟動以生效。",        ["Child_FrameRateSetLog"] = "子工作階段影格率已設為 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子工作階段影格率失敗：{0}",        ["Child_VideoEncodingSetLog"] = "已為子工作階段啟用 GPU 視訊編碼與高畫質（{0}），下次登入子工作階段時生效。",        ["Child_VideoEncodingFailed"] = "為子工作階段啟用 GPU 視訊編碼失敗：{0}",
         ["Child_ConnectBtn"] = "連線子工作階段",
         ["Child_DisconnectBtn"] = "中斷連線",
         ["Child_LogoffOtherSessionsBtn"] = "關閉其他子工作階段",

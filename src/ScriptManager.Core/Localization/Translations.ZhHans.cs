@@ -365,7 +365,7 @@ internal static partial class Translations
         ["Child_LabelAgentPipe"] = "子会话代理 (命名管道):",
         ["Child_RdpCardTitle"] = "本地回环 RDP 会话控制",
         ["Child_LabelConnectionState"] = "连接状态:",
-        ["Child_LabelResolution"] = "桌面分辨率:",
+        ["Child_LabelResolution"] = "桌面分辨率:",        ["Child_LabelFrameRate"] = "帧率:",        ["Child_FrameRateHint"] = "下次登录子会话时生效。60 FPS 会占用更多 GPU 和 CPU。",        ["Child_FrameRateSet"] = "子会话帧率已设为 {0} FPS，下次登录子会话时生效。",        ["Child_FrameRateSetSignOut"] = "子会话帧率已设为 {0} FPS。请注销子会话后重新启动以生效。",        ["Child_FrameRateSetLog"] = "子会话帧率已设为 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子会话帧率失败：{0}",        ["Child_VideoEncodingSetLog"] = "已为子会话启用 GPU 视频编码与高画质（{0}），下次登录子会话时生效。",        ["Child_VideoEncodingFailed"] = "为子会话启用 GPU 视频编码失败：{0}",
         ["Child_ConnectBtn"] = "连接子会话",
         ["Child_DisconnectBtn"] = "断开连接",
         ["Child_LogoffOtherSessionsBtn"] = "关闭其他子会话",

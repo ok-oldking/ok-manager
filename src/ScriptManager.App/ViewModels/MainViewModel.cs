@@ -511,6 +511,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ChildSessionVm.DisconnectHandler = DisconnectChildSessionAsync;
         ChildSessionVm.LogoffOtherSessionsHandler = LogoffOtherChildSessionsAsync;
         ChildSessionVm.RestoreBlankPasswordRestrictionHandler = RestoreBlankPasswordRestrictionAsync;
+        ChildSessionVm.SetFrameRateHandler = SetChildSessionFrameRateAsync;
+        ChildSessionVm.ShowFrameRate(_childController.SessionFrameRate);
         _childController.BlankPasswordConsentHandler = RequestBlankPasswordLogonAsync;
         ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;
         ChildSessionVm.SetPreviewVisibilityHandler = visible => _childController.SetPreviewVisible(visible);
@@ -1771,6 +1773,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 StatusBarText = message;
             }
         });
+        return success;
+    }
+
+    private async Task<bool> SetChildSessionFrameRateAsync(int fps)
+    {
+        var (success, message) = await Task.Run(() => _childController.SetSessionFrameRate(fps));
+        if (success)
+        {
+            var childSessionActive = _childController.IsAgentConnected
+                || _childController.ConnectionState == ChildSessionConnectionState.Connected;
+            message = Loc.Format(childSessionActive ? "Child_FrameRateSetSignOut" : "Child_FrameRateSet", fps);
+        }
+        ChildSessionVm.StatusMessage = message;
+        StatusBarText = message;
         return success;
     }
 

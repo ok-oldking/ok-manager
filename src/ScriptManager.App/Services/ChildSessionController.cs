@@ -179,6 +179,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         try
         {
             CleanupOrphanedOwnedSessions();
+            EnsureVideoEncodingPolicies();
 
             var pipeName = $"OKManager.ChildAgent.{Guid.NewGuid():N}";
             _pipeHost.StartListening(pipeName);
@@ -457,6 +458,48 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     /// Turns the LimitBlankPasswordUse policy off or back on. Only called after the user
     /// confirmed it, since allowing blank-password network logons lowers the machine's security.
     /// </summary>
+    /// <summary>Frame rate the Child Session runs at: 30 (the Windows default) or 60.</summary>
+    public int SessionFrameRate => ChildSessionEnvironmentService.ReadSessionFrameRate();
+
+    /// <summary>Sets the Child Session frame rate (30 or 60); it applies from the next Child Session logon.</summary>
+    public (bool Success, string Message) SetSessionFrameRate(int fps)
+    {
+        try
+        {
+            ChildSessionEnvironmentService.SetSessionFrameRate(fps);
+            EnsureVideoEncodingPolicies();
+            var msg = Loc.Format("Child_FrameRateSetLog", fps);
+            _logs.LogInfo("child-session", msg, "子会话");
+            return (true, msg);
+        }
+        catch (Exception ex)
+        {
+            var msg = Loc.Format("Child_FrameRateFailed", ex.Message);
+            _logs.LogError("child-session", msg, "子会话");
+            return (false, msg);
+        }
+    }
+
+    /// <summary>
+    /// Turns on GPU video encoding at high image quality for the Child Session before it logs on, so its
+    /// picture does not depend on the user having run One-Click Repair. Skipped when not elevated.
+    /// </summary>
+    private void EnsureVideoEncodingPolicies()
+    {
+        if (!ChildSessionEnvironmentService.IsAdministrator())
+            return;
+        try
+        {
+            var changed = ChildSessionEnvironmentService.EnsureRdpVideoEncodingPolicies();
+            if (changed.Count > 0)
+                _logs.LogInfo("child-session", Loc.Format("Child_VideoEncodingSetLog", string.Join(", ", changed)), "子会话");
+        }
+        catch (Exception ex)
+        {
+            _logs.LogWarning("child-session", Loc.Format("Child_VideoEncodingFailed", ex.Message), "子会话");
+        }
+    }
+
     public (bool Success, string Message) SetBlankPasswordRemoteLogonAllowed(bool allowed)
     {
         try
