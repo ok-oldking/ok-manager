@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.43 (2026-12-12)
+- Updates: OK-Manager now downloads only the files that changed since the installed version, whichever version that is, read straight out of the release's full package. Skipping releases no longer means downloading the whole app (about 87 MB); a typical update is a few MB. This works from GitHub and from Mirror酱, and falls back to the whole package when a server cannot serve parts of a file.
+
 ## v0.1.42 (2026-12-11)
 - Projects: an update installed from a package is no longer undone by the version the app reports on disk, so OK-NTE stops offering (and downloading) the same update again after every install (#45).
 - Queue: when MXU (MaaEnd, MaaFgo, MaaPunish…) has no auto-run instance set, the queue runs its first saved instance instead of opening it and waiting forever; the log says so (#50).
