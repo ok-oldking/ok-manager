@@ -373,6 +373,11 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmTitle"] = "確認關閉其他子工作階段",
         ["Child_LogoffOtherConfirmMsg"] = "偵測到以下 {0} 個屬於目前使用者的其他工作階段（不含主桌面與系統服務）：\n\n{1}\n\n確認登出這些工作階段嗎？其中執行中的腳本或程式將會關閉。",
         ["Child_LogoffOtherConfirmBtn"] = "確認登出",
+        ["Child_MuMuWarnTitle"] = "MuMu 模擬器正在執行",
+        ["Child_MuMuWarnMessage"] = "偵測到 MuMu 模擬器正在執行。Windows 子工作階段啟動幾秒後，MuMu 會自行關閉正在執行的模擬器，其中執行的腳本（如 MAA、ALAS）也會中斷。\n\n如需保留，可先啟動子工作階段再開啟 MuMu，或將這些項目改為「主桌面」模式。\n\n仍要啟動子工作階段嗎？",
+        ["Child_MuMuWarnContinueBtn"] = "仍然啟動",
+        ["Child_MuMuWarnToast"] = "偵測到 MuMu 模擬器正在執行，自動執行啟動子工作階段時它可能會被關閉。",
+        ["Child_MuMuWarnAutoLog"] = "偵測到 MuMu 模擬器正在執行，自動執行啟動子工作階段時 MuMu 可能會關閉該模擬器。",
         ["Child_LogoffOtherSuccess"] = "已請求登出 {0} 個工作階段：{1}。",
         ["Child_LogoffOtherPartial"] = "已請求登出 {0} 個工作階段，{1} 個失敗，請查看日誌。",
         ["Child_ShowPreviewBtn"] = "顯示預覽",

@@ -373,6 +373,11 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmTitle"] = "确认关闭其他子会话",
         ["Child_LogoffOtherConfirmMsg"] = "检测到以下 {0} 个属于当前用户的其他会话（不含主桌面与系统服务）：\n\n{1}\n\n确认注销这些会话吗？正在其中运行的脚本或程序将被关闭。",
         ["Child_LogoffOtherConfirmBtn"] = "确认注销",
+        ["Child_MuMuWarnTitle"] = "MuMu 模拟器正在运行",
+        ["Child_MuMuWarnMessage"] = "检测到 MuMu 模拟器正在运行。Windows 子会话启动几秒后，MuMu 会自行关闭正在运行的模拟器，其中运行的脚本（如 MAA、ALAS）也会中断。\n\n如需保留，可先启动子会话再打开 MuMu，或把这些项目改为「主桌面」模式。\n\n仍要启动子会话吗？",
+        ["Child_MuMuWarnContinueBtn"] = "仍然启动",
+        ["Child_MuMuWarnToast"] = "检测到 MuMu 模拟器正在运行，自动运行启动子会话时它可能会被关闭。",
+        ["Child_MuMuWarnAutoLog"] = "检测到 MuMu 模拟器正在运行，自动运行启动子会话时 MuMu 可能会关闭该模拟器。",
         ["Child_LogoffOtherSuccess"] = "已请求注销 {0} 个会话：{1}。",
         ["Child_LogoffOtherPartial"] = "已请求注销 {0} 个会话，{1} 个失败，请查看日志。",
         ["Child_ShowPreviewBtn"] = "显示预览",

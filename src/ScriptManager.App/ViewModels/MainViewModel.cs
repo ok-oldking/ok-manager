@@ -810,6 +810,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var mode = item.SupportsDesktop && item.DesktopTargetEnabled
             ? item.SelectedSessionMode
             : ExecutionSessionMode.MainDesktop;
+        if (mode == ExecutionSessionMode.ChildSession && !await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic: false))
+            return;
         var modeText = ScriptItemViewModel.FormatSessionMode(mode);
         item.RunState = ScriptRunState.Running;
         item.StatusMessage = Loc.Format("Main_RunningInMode", modeText);
@@ -933,6 +935,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 var orderText = string.Join(" → ", initialQueued.Select(s => s.Name));
                 _logHub.LogInfo("system", $"已优先合并子会话项目以复用同一子会话，执行顺序：{orderText}", "队列");
             }
+        }
+
+        if (HasRemainingChildSessionTarget(initialQueued) &&
+            !await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic))
+        {
+            _runOnly = null;
+            return;
         }
 
         // A single run borrows the queue runner: put the queue status line and the project's badge back afterwards.
@@ -1667,7 +1676,43 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task ConnectChildSessionAsync() => await ConnectChildSessionAsync(allowBlankPasswordPrompt: true);
+    private async Task ConnectChildSessionAsync()
+    {
+        if (!await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic: false))
+            return;
+        await ConnectChildSessionAsync(allowBlankPasswordPrompt: true);
+    }
+
+    /// <summary>
+    /// MuMu closes its running emulator instances when a Child Session logs on (see <see cref="MuMuChildSessionCheck"/>).
+    /// Before a user-started run or connection asks to continue; before an automatic run only warns with a
+    /// Windows notification. False when the user chose not to continue. No-op once a Child Session is logged on.
+    /// </summary>
+    private async Task<bool> ConfirmMuMuBeforeChildSessionLogonAsync(bool isAutomatic)
+    {
+        var childSessionActive = _childController.IsAgentConnected
+            || _childController.ConnectionState == ChildSessionConnectionState.Connected;
+        if (!MuMuChildSessionCheck.ShouldWarn(childSessionActive, MuMuChildSessionCheck.IsMuMuInstanceRunning))
+            return true;
+
+        if (isAutomatic)
+        {
+            _logHub.LogWarning("child-session", Loc.Get("Child_MuMuWarnAutoLog"), "子会话");
+            _ = SystemToastService.ShowAsync(Loc.Get("Child_MuMuWarnTitle"), Loc.Get("Child_MuMuWarnToast"));
+            return true;
+        }
+
+        if (ShowConfirmHandler is null)
+            return true;
+
+        var confirmed = await ShowConfirmHandler(
+            Loc.Get("Child_MuMuWarnTitle"),
+            Loc.Get("Child_MuMuWarnMessage"),
+            Loc.Get("Child_MuMuWarnContinueBtn"));
+        if (!confirmed)
+            _logHub.LogInfo("child-session", "检测到 MuMu 模拟器正在运行，用户取消了启动子会话。", "子会话");
+        return confirmed;
+    }
 
     private async Task ConnectChildSessionAsync(bool allowBlankPasswordPrompt)
     {

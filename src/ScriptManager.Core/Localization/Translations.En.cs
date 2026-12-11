@@ -373,6 +373,11 @@ internal static partial class Translations
         ["Child_LogoffOtherConfirmTitle"] = "Confirm Log Off Other Sessions",
         ["Child_LogoffOtherConfirmMsg"] = "Found {0} other session(s) belonging to the current user (excluding main desktop and services):\n\n{1}\n\nLog off these sessions? Any scripts or apps running in them will be closed.",
         ["Child_LogoffOtherConfirmBtn"] = "Log Off",
+        ["Child_MuMuWarnTitle"] = "MuMu emulator is running",
+        ["Child_MuMuWarnMessage"] = "A MuMu emulator is running. MuMu closes its running emulators a few seconds after a Windows Child Session starts, so anything running in them (such as MAA or ALAS) will stop.\n\nTo keep it running, start the Child Session first and open MuMu afterwards, or switch these projects to Main Desktop.\n\nStart the Child Session anyway?",
+        ["Child_MuMuWarnContinueBtn"] = "Start anyway",
+        ["Child_MuMuWarnToast"] = "A MuMu emulator is running. Starting the Child Session for the automatic run may close it.",
+        ["Child_MuMuWarnAutoLog"] = "A MuMu emulator is running; MuMu may close it when the automatic run starts the Child Session.",
         ["Child_LogoffOtherSuccess"] = "Requested logoff for {0} session(s): {1}.",
         ["Child_LogoffOtherPartial"] = "Requested logoff for {0} session(s); {1} failed. Check logs for details.",
         ["Child_ShowPreviewBtn"] = "Show Preview",
