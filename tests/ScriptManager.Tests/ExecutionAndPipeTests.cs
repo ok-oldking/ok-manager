@@ -81,10 +81,17 @@ public sealed class ExecutionAndPipeTests : IDisposable
 
         // Locate built ScriptManager.Agent.exe
         var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var agentExe = Path.Combine(repoRoot, "src", "ScriptManager.Agent", "bin", "Debug", "net10.0-windows", "ScriptManager.Agent.exe");
+        // The agent targets a Windows 10 SDK framework (for Windows.Graphics.Capture); prefer the configuration
+        // these tests were built in, so a stale build of the other one is not picked up.
+        const string agentFramework = "net10.0-windows10.0.19041.0";
+        var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+            ? "Release"
+            : "Debug";
+        var otherConfiguration = configuration == "Release" ? "Debug" : "Release";
+        var agentExe = Path.Combine(repoRoot, "src", "ScriptManager.Agent", "bin", configuration, agentFramework, "ScriptManager.Agent.exe");
         if (!File.Exists(agentExe))
         {
-            agentExe = Path.Combine(repoRoot, "src", "ScriptManager.Agent", "bin", "Release", "net10.0-windows", "ScriptManager.Agent.exe");
+            agentExe = Path.Combine(repoRoot, "src", "ScriptManager.Agent", "bin", otherConfiguration, agentFramework, "ScriptManager.Agent.exe");
         }
         Assert.True(File.Exists(agentExe), $"Expected built agent at {agentExe}");
 
