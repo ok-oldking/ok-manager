@@ -383,6 +383,8 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "顯示預覽",
         ["Child_PreviewWindowTitle"] = "OK腳本管家 — Windows 子工作階段預覽",
         ["Child_PreviewTitleShort"] = "子工作階段",
+        ["Child_PreviewDisplayGpu"] = "畫面 {0}",
+        ["Child_PreviewGameGpu"] = "遊戲 {0}",
         ["Child_PreviewFullScreen"] = "全螢幕",
         ["Child_PreviewSwitchWindow"] = "切換視窗",
         ["Child_PreviewSwitchWindowTip"] = "在子工作階段中開啟視窗切換器（Alt+Tab 只作用於你自己的桌面），點擊視窗即可切換",

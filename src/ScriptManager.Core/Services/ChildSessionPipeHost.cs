@@ -39,6 +39,9 @@ public sealed class ChildSessionPipeHost : IDisposable
     /// <summary>The agent reported the GPU that drives the session's display (raised on the pipe's read loop).</summary>
     public event Action<string>? SessionGpuReported;
 
+    /// <summary>The agent reported the GPU of the session's foreground app, or null for none (on the read loop).</summary>
+    public event Action<string?>? GameGpuReported;
+
     /// <summary>Supplies known game window specs (from catalog &amp; custom scripts) to sync to the agent on connect.</summary>
     public Func<IReadOnlyList<GameWindowSpec>>? GameWindowsProvider { get; set; }
 
@@ -410,6 +413,10 @@ public sealed class ChildSessionPipeHost : IDisposable
             case AgentMessageType.SessionGpu:
                 if (!string.IsNullOrWhiteSpace(msg.GpuName))
                     SessionGpuReported?.Invoke(msg.GpuName);
+                break;
+
+            case AgentMessageType.GameGpu:
+                GameGpuReported?.Invoke(string.IsNullOrWhiteSpace(msg.GpuName) ? null : msg.GpuName);
                 break;
 
             case AgentMessageType.SessionFps:

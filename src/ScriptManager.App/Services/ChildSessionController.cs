@@ -77,6 +77,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         _rdpHost.FpsDisplayChanged += enabled => _ = SetFpsReportAsync(enabled);
         _pipeHost.SessionFpsReported += fps => _rdpHost.ShowSessionFps(fps);
         _pipeHost.SessionGpuReported += name => _rdpHost.ShowSessionGpu(name);
+        _pipeHost.GameGpuReported += name => _rdpHost.ShowGameGpu(name);
         _rdpHost.SetGameMouseAgentReady(_pipeHost.IsAgentConnected);
         _pipeHost.AgentConnectionChanged += connected =>
         {

@@ -95,6 +95,19 @@ public sealed class RdpChildSessionHost : IDisposable
         catch { /* the form is closing */ }
     }
 
+    private string? _gameGpu;
+
+    /// <summary>Shows the GPU the session's foreground app renders on (null: none) after the display's GPU.</summary>
+    public void ShowGameGpu(string? name)
+    {
+        var shortName = name is null ? null : ShortenGpuName(name);
+        _gameGpu = shortName;
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.ShowGameGpu(shortName)); }
+        catch { /* the form is closing */ }
+    }
+
     /// <summary>
     /// "NVIDIA GeForce RTX 4070 Ti" → "RTX 4070 Ti", "AMD Radeon RX 7900 XTX" → "Radeon RX 7900 XTX",
     /// "Intel(R) Arc(TM) A770 Graphics" → "Intel Arc A770 Graphics": the vendor goes, the model stays.
@@ -351,6 +364,7 @@ public sealed class RdpChildSessionHost : IDisposable
             };
             _form.SetPreferredToggles(_directViewPreferred, _fpsDisplayPreferred);
             if (_sessionGpu is not null) _form.ShowSessionGpu(_sessionGpu);
+            if (_gameGpu is not null) _form.ShowGameGpu(_gameGpu);
             _form.SetGameMouseAgentReady(_gameMouseAgentReady);
             _form.UserHidPreview += () =>
             {
@@ -1775,6 +1789,7 @@ public sealed class RdpChildSessionHost : IDisposable
         private double? _sessionFps;
         private string _resolutionText = string.Empty;
         private string? _gpuText;
+        private string? _gameGpuText;
         private readonly ProcessAudioMuter _audioMuter = new(muted: true);
         private bool _audioMuted = true;
         private readonly System.Windows.Forms.Timer _gameMouseTimer;
@@ -1854,6 +1869,12 @@ public sealed class RdpChildSessionHost : IDisposable
         public void ShowSessionGpu(string name)
         {
             _gpuText = name;
+            UpdateResolutionLabel();
+        }
+
+        public void ShowGameGpu(string? name)
+        {
+            _gameGpuText = name;
             UpdateResolutionLabel();
         }
 
@@ -2547,7 +2568,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _barToolTip.SetToolTip(_fpsButton, Loc.Get("Child_PreviewFpsTip"));
         }
 
-        /// <summary>"RTX 4070 Ti  ·  1920 × 1080", plus the session's frame rate while the FPS display is on.</summary>
+        /// <summary>The session's GPUs and resolution, plus the session's frame rate while the FPS display is on.</summary>
         private void UpdateResolutionLabel()
         {
             var text = ResolutionLabelText(!_fpsEnabled ? null : _sessionFps is { } fps ? $"{fps:0}" : "--");
@@ -2570,7 +2591,12 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private string ResolutionLabelText(string? fps)
         {
-            var text = string.IsNullOrEmpty(_gpuText) ? _resolutionText : $"{_gpuText}  ·  {_resolutionText}";
+            // "Display RTX 4070 Ti  ·  Game RTX 5090 Laptop GPU  ·  1920 × 1080"
+            var parts = new List<string>(3);
+            if (!string.IsNullOrEmpty(_gpuText)) parts.Add(Loc.Format("Child_PreviewDisplayGpu", _gpuText));
+            if (!string.IsNullOrEmpty(_gameGpuText)) parts.Add(Loc.Format("Child_PreviewGameGpu", _gameGpuText));
+            parts.Add(_resolutionText);
+            var text = string.Join("  ·  ", parts);
             return fps is null ? text : $"{text}  ·  {fps} FPS";
         }
 

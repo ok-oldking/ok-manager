@@ -88,6 +88,8 @@ internal static class Program
                     case AgentMessageType.Ping:
                         await SendPongAsync(cts.Token).ConfigureAwait(false);
                         SendSessionGpu(DirectViewStreamer.GetDisplayAdapterName());
+                        if (Interlocked.Exchange(ref _gameGpuWatchStarted, 1) == 0)
+                            _ = Task.Run(() => WatchGameGpuAsync(cts.Token));
                         break;
 
                     case AgentMessageType.StartScript:
@@ -495,25 +497,67 @@ internal static class Program
         });
     }
 
+    private static int _gameGpuWatchStarted;
+
+    /// <summary>Every two seconds, tells the host when the GPU of the session's foreground app changes.</summary>
+    private static async Task WatchGameGpuAsync(CancellationToken ct)
+    {
+        string? last = null;
+        var sent = false;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                string? gpu = null;
+                try { gpu = GameGpuProbe.GetForegroundAppGpu(); }
+                catch { /* best effort */ }
+                if (!sent || gpu != last)
+                {
+                    await SendAsync(new AgentMessage { Type = AgentMessageType.GameGpu, GpuName = gpu }, ct).ConfigureAwait(false);
+                    last = gpu;
+                    sent = true;
+                }
+                await Task.Delay(2000, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            SendChildSessionLog($"游戏显卡检测已停止：{ex.Message}", LogLevelKind.Warning);
+        }
+    }
+
     private static readonly object _captureLock = new();
     private static string? _directViewStreamName; // the stream the host asked for; null while direct view is off
 
-    private static void StartDirectView(string streamName)
+    private static void StartDirectView(string streamName, int attempt = 1)
     {
+        const int maxAttempts = 10;
         lock (_captureLock)
         {
+            // Turned off, or turned off and on again, while a retry waited.
+            if (_directView is not null || _directViewStreamName != streamName) return;
             try
             {
                 var streamer = DirectViewStreamer.Start(streamName, SendChildSessionLog);
                 streamer.Lost += reason => RestartDirectView(streamer, streamName, reason);
                 _directView = streamer;
                 SendSessionGpu(streamer.AdapterName); // the display may have moved to another GPU
+                UpdateFpsCounterLocked(); // direct view counts the frames now
+                return;
             }
             catch (Exception ex)
             {
-                SendChildSessionLog($"直连画面启动失败：{ex.Message}", LogLevelKind.Warning);
+                // Right after sign-in the session's display may not be ready yet; try again shortly.
+                SendChildSessionLog(attempt < maxAttempts
+                    ? $"直连画面启动失败（第 {attempt} 次，2 秒后重试）：{ex.Message}"
+                    : $"直连画面启动失败：{ex.Message}", LogLevelKind.Warning);
+                if (attempt >= maxAttempts) return;
             }
         }
+        _ = Task.Delay(2000).ContinueWith(_ => StartDirectView(streamName, attempt + 1), TaskScheduler.Default);
     }
 
     /// <summary>Starts a fresh capture when the running one stopped working (unless direct view was turned off).</summary>

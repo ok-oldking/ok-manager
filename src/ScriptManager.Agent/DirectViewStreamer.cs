@@ -65,6 +65,31 @@ internal sealed unsafe class DirectViewStreamer : IDisposable
         }
     }
 
+    /// <summary>The name of the GPU with this LUID, or null when none has it.</summary>
+    public static string? GetAdapterNameByLuid(long luid)
+    {
+        var iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
+        if (CreateDXGIFactory1(in iid, out var factory) < 0) return null;
+        try
+        {
+            for (uint a = 0; ; a++)
+            {
+                nint adapter;
+                if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)(*(void***)factory)[12])(factory, a, &adapter) < 0)
+                    return null;
+                AdapterDesc1 desc;
+                var hr = ((delegate* unmanaged[Stdcall]<nint, AdapterDesc1*, int>)(*(void***)adapter)[10])(adapter, &desc);
+                Marshal.Release(adapter);
+                if (hr >= 0 && (desc.LuidLow | ((long)desc.LuidHigh << 32)) == luid)
+                    return new string(desc.Description);
+            }
+        }
+        finally
+        {
+            Marshal.Release(factory);
+        }
+    }
+
     private nint _factory;     // IDXGIFactory1 from the start; IsCurrent turns false when the GPUs or displays change
     private Timer? _watchdog;
     private readonly object _watchLock = new();

@@ -383,6 +383,8 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "显示预览",
         ["Child_PreviewWindowTitle"] = "OK脚本管家 — Windows 子会话预览",
         ["Child_PreviewTitleShort"] = "子会话",
+        ["Child_PreviewDisplayGpu"] = "画面 {0}",
+        ["Child_PreviewGameGpu"] = "游戏 {0}",
         ["Child_PreviewFullScreen"] = "全屏",
         ["Child_PreviewSwitchWindow"] = "切换窗口",
         ["Child_PreviewSwitchWindowTip"] = "在子会话中打开窗口切换器（Alt+Tab 只作用于你自己的桌面），点击窗口即可切换",

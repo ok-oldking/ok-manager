@@ -46,7 +46,13 @@ public enum AgentMessageType
     SessionFps,
 
     /// <summary>Agent → host: the GPU that drives the session's display (<see cref="AgentMessage.GpuName"/>).</summary>
-    SessionGpu
+    SessionGpu,
+
+    /// <summary>
+    /// Agent → host: the GPU the session's foreground app (the game) renders on (<see cref="AgentMessage.GpuName"/>;
+    /// null when there is none).
+    /// </summary>
+    GameGpu
 }
 
 /// <summary>Shortcuts the preview window can press inside the Child Session, where Alt+Tab and Win stay on the main desktop.</summary>

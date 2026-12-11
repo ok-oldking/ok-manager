@@ -383,6 +383,8 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "Show Preview",
         ["Child_PreviewWindowTitle"] = "OK-Manager — Windows Child Session Preview",
         ["Child_PreviewTitleShort"] = "Child Session",
+        ["Child_PreviewDisplayGpu"] = "Display {0}",
+        ["Child_PreviewGameGpu"] = "Game {0}",
         ["Child_PreviewFullScreen"] = "Full Screen",
         ["Child_PreviewSwitchWindow"] = "Switch window",
         ["Child_PreviewSwitchWindowTip"] = "Open the window switcher in the Child Session (Alt+Tab stays on your own desktop). Click a window to switch to it",
