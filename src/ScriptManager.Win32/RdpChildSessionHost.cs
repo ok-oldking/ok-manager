@@ -56,6 +56,73 @@ public sealed class RdpChildSessionHost : IDisposable
     /// <summary>Game mouse mode read relative mouse movement for the agent to replay in the session (raised on the preview's UI thread).</summary>
     public event Action<int, int>? GameMouseMoved;
 
+    /// <summary>Direct view was turned on (the shared frame buffer's name) or off (null) in the preview.</summary>
+    public event Action<string?>? DirectViewStreamChanged;
+
+    /// <summary>The preview's FPS display was turned on or off.</summary>
+    public event Action<bool>? FpsDisplayChanged;
+
+    /// <summary>The user switched direct view or the FPS display in the preview: (direct view, FPS display) to save.</summary>
+    public event Action<bool, bool>? PreviewTogglesChanged;
+
+    private volatile bool _directViewPreferred = true;
+    private volatile bool _fpsDisplayPreferred;
+
+    /// <summary>
+    /// The saved choices: direct view turns on, and the FPS display shows, by themselves whenever the agent is ready.
+    /// Set before the preview opens.
+    /// </summary>
+    public void SetPreviewToggles(bool directView, bool fpsDisplay)
+    {
+        _directViewPreferred = directView;
+        _fpsDisplayPreferred = fpsDisplay;
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.SetPreferredToggles(directView, fpsDisplay)); }
+        catch { /* the form is closing */ }
+    }
+
+    private string? _sessionGpu;
+
+    /// <summary>Shows the GPU that drives the session's display in the preview's title bar, before the resolution.</summary>
+    public void ShowSessionGpu(string name)
+    {
+        var shortName = ShortenGpuName(name);
+        _sessionGpu = shortName;
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.ShowSessionGpu(shortName)); }
+        catch { /* the form is closing */ }
+    }
+
+    /// <summary>
+    /// "NVIDIA GeForce RTX 4070 Ti" → "RTX 4070 Ti", "AMD Radeon RX 7900 XTX" → "Radeon RX 7900 XTX",
+    /// "Intel(R) Arc(TM) A770 Graphics" → "Intel Arc A770 Graphics": the vendor goes, the model stays.
+    /// </summary>
+    public static string ShortenGpuName(string name)
+    {
+        var s = name.Replace("(R)", "", StringComparison.OrdinalIgnoreCase)
+            .Replace("(TM)", "", StringComparison.OrdinalIgnoreCase);
+        foreach (var prefix in new[] { "NVIDIA GeForce ", "NVIDIA ", "AMD " })
+        {
+            if (s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                s = s[prefix.Length..];
+                break;
+            }
+        }
+        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Shows the session's frame rate in the preview's title bar while the FPS display is on.</summary>
+    public void ShowSessionFps(double fps)
+    {
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.ShowSessionFps(fps)); }
+        catch { /* the form is closing */ }
+    }
+
     /// <summary>Tells the preview whether an agent can replay game mouse movement; without one the cursor is never locked.</summary>
     public void SetGameMouseAgentReady(bool ready)
     {
@@ -274,6 +341,16 @@ public sealed class RdpChildSessionHost : IDisposable
             };
             _form.ShortcutRequested += shortcut => ShortcutRequested?.Invoke(shortcut);
             _form.GameMouseMoved += (dx, dy) => GameMouseMoved?.Invoke(dx, dy);
+            _form.DirectViewStreamChanged += name => DirectViewStreamChanged?.Invoke(name);
+            _form.FpsDisplayChanged += enabled => FpsDisplayChanged?.Invoke(enabled);
+            _form.PreviewTogglesChanged += (directView, fps) =>
+            {
+                _directViewPreferred = directView;
+                _fpsDisplayPreferred = fps;
+                PreviewTogglesChanged?.Invoke(directView, fps);
+            };
+            _form.SetPreferredToggles(_directViewPreferred, _fpsDisplayPreferred);
+            if (_sessionGpu is not null) _form.ShowSessionGpu(_sessionGpu);
             _form.SetGameMouseAgentReady(_gameMouseAgentReady);
             _form.UserHidPreview += () =>
             {
@@ -1685,6 +1762,19 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly GameMouseCapture _gameMouse = new();
         private readonly Panel _muteHost;
         private readonly Button _muteButton;
+        private readonly Panel _directViewHost;
+        private readonly Button _directViewButton;
+        private readonly DirectViewSurface _directView = new();
+        private bool _directViewEnabled;
+        private int _directViewCounter;
+        private readonly Panel _fpsHost;
+        private readonly Button _fpsButton;
+        private bool _fpsEnabled;
+        private bool _directViewPreferred = true;
+        private bool _fpsPreferred;
+        private double? _sessionFps;
+        private string _resolutionText = string.Empty;
+        private string? _gpuText;
         private readonly ProcessAudioMuter _audioMuter = new(muted: true);
         private bool _audioMuted = true;
         private readonly System.Windows.Forms.Timer _gameMouseTimer;
@@ -1728,8 +1818,68 @@ public sealed class RdpChildSessionHost : IDisposable
         /// <summary>Relative mouse movement read in game mouse mode, for the agent to replay in the session.</summary>
         public event Action<int, int>? GameMouseMoved;
 
-        /// <summary>Whether an agent is connected to replay game mouse movement.</summary>
-        public void SetGameMouseAgentReady(bool ready) => _gameMouseAgentReady = ready;
+        /// <summary>Direct view was turned on (the shared frame buffer's name) or off (null).</summary>
+        public event Action<string?>? DirectViewStreamChanged;
+
+        /// <summary>The FPS display was turned on or off.</summary>
+        public event Action<bool>? FpsDisplayChanged;
+
+        /// <summary>The user switched direct view or the FPS display: (direct view, FPS display) to save.</summary>
+        public event Action<bool, bool>? PreviewTogglesChanged;
+
+        /// <summary>The saved choices, applied now when the agent is ready and otherwise once it is.</summary>
+        public void SetPreferredToggles(bool directView, bool fpsDisplay)
+        {
+            _directViewPreferred = directView;
+            _fpsPreferred = fpsDisplay;
+            if (!_gameMouseAgentReady) return;
+            SetDirectView(directView);
+            SetFpsDisplay(fpsDisplay);
+        }
+
+        private void ToggleDirectViewByUser()
+        {
+            _directViewPreferred = !_directViewEnabled;
+            SetDirectView(_directViewPreferred);
+            PreviewTogglesChanged?.Invoke(_directViewPreferred, _fpsPreferred);
+        }
+
+        private void ToggleFpsDisplayByUser()
+        {
+            _fpsPreferred = !_fpsEnabled;
+            SetFpsDisplay(_fpsPreferred);
+            PreviewTogglesChanged?.Invoke(_directViewPreferred, _fpsPreferred);
+        }
+
+        public void ShowSessionGpu(string name)
+        {
+            _gpuText = name;
+            UpdateResolutionLabel();
+        }
+
+        public void ShowSessionFps(double fps)
+        {
+            if (!_fpsEnabled) return;
+            _sessionFps = fps;
+            UpdateResolutionLabel();
+        }
+
+        /// <summary>Whether an agent is connected to replay game mouse movement and stream direct view.</summary>
+        public void SetGameMouseAgentReady(bool ready)
+        {
+            _gameMouseAgentReady = ready;
+            // The stream ended with the agent; show the Remote Desktop picture again.
+            if (!ready && _directViewEnabled)
+                SetDirectView(false);
+            if (!ready && _fpsEnabled)
+                SetFpsDisplay(false);
+            // The saved choices come back with the agent.
+            if (ready)
+            {
+                if (_directViewPreferred) SetDirectView(true);
+                if (_fpsPreferred) SetFpsDisplay(true);
+            }
+        }
 
         public RdpHostForm(string clsid)
         {
@@ -1794,7 +1944,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 TextAlign = ContentAlignment.MiddleLeft,
                 BackColor = Color.Transparent,
-                Text = Loc.Get("Child_PreviewWindowTitle")
+                Text = Loc.Get("Child_PreviewTitleShort")
             };
             _titleLabel.MouseDown += OnTitleBarMouseDown;
             _titleLabel.DoubleClick += (_, _) => ToggleMaximize();
@@ -1864,11 +2014,15 @@ public sealed class RdpChildSessionHost : IDisposable
             (_gameMouseHost, _gameMouseButton) = CreateBarButton(ToggleGameMouse);
             (_muteHost, _muteButton) = CreateBarButton(ToggleAudioMuted);
             _muteButton.Font = new Font("Segoe MDL2 Assets", 11f, FontStyle.Regular);
+            (_directViewHost, _directViewButton) = CreateBarButton(ToggleDirectViewByUser);
+            (_fpsHost, _fpsButton) = CreateBarButton(ToggleFpsDisplayByUser);
 
             // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
             _topBar.Controls.Add(_resolutionLabel);
             _topBar.Controls.Add(_titleLabel);
             _topBar.Controls.Add(_iconBox);
+            _topBar.Controls.Add(_fpsHost);
+            _topBar.Controls.Add(_directViewHost);
             _topBar.Controls.Add(_muteHost);
             _topBar.Controls.Add(_gameMouseHost);
             _topBar.Controls.Add(_startHost);
@@ -1891,6 +2045,10 @@ public sealed class RdpChildSessionHost : IDisposable
             Controls.Add(_topBar);
 
             _axHost = CreateAxHost();
+            _directView.DiagnosticLog += message => DiagnosticLog?.Invoke(message);
+            _viewportHost.Controls.Add(_directView);
+            _directView.BringToFront();
+            LayoutViewport();
 
             _exitOverlay = new FullScreenExitOverlayForm();
             _exitOverlay.ExitFullScreenRequested += ExitFullScreen;
@@ -1948,6 +2106,8 @@ public sealed class RdpChildSessionHost : IDisposable
                         BeginInvoke(() => LayoutViewport());
                     }
                     RdpLoginComplete?.Invoke();
+                    // Direct view stayed on across a reconnect: back inside the new connection's windows.
+                    if (_directViewEnabled) _directView.AttachInside(_axHost);
                 },
                 reason =>
                 {
@@ -1965,6 +2125,7 @@ public sealed class RdpChildSessionHost : IDisposable
                         desc = (string)rdp.GetErrorDescription((uint)reason, (uint)extReason);
                     }
                     catch { }
+                    _directView.Detach(_viewportHost);
                     RdpDisconnected?.Invoke(reason, extReason, desc);
                 },
                 () => DiagnosticLog?.Invoke("RDP 事件: OnEnterFullScreenMode"),
@@ -2220,9 +2381,11 @@ public sealed class RdpChildSessionHost : IDisposable
             _titleLabel.Width = titleWidth;
             _titleLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
 
-            var resWidth = string.IsNullOrEmpty(_resolutionLabel.Text)
+            // Measured with a fixed-width frame rate, so the title bar does not shift as the number changes.
+            var resTemplate = ResolutionLabelText(_fpsEnabled ? "000" : null);
+            var resWidth = string.IsNullOrEmpty(resTemplate)
                 ? 0
-                : TextRenderer.MeasureText(_resolutionLabel.Text, _resolutionLabel.Font).Width + ScalePx(10);
+                : TextRenderer.MeasureText(resTemplate, _resolutionLabel.Font).Width + ScalePx(10);
             _resolutionLabel.Width = resWidth;
             _resolutionLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
 
@@ -2235,7 +2398,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
             _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
-            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton) })
+            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton), (_directViewHost, _directViewButton), (_fpsHost, _fpsButton) })
             {
                 barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
@@ -2318,6 +2481,107 @@ public sealed class RdpChildSessionHost : IDisposable
             _barToolTip.SetToolTip(_muteButton, Loc.Get(_audioMuted ? "Child_PreviewUnmuteTip" : "Child_PreviewMuteTip"));
         }
 
+        /// <summary>
+        /// Direct view: the agent captures the session display at its full frame rate into shared memory and
+        /// <see cref="_directView"/> draws it over the Remote Desktop picture, which keeps handling input.
+        /// </summary>
+        private void SetDirectView(bool enabled)
+        {
+            if (enabled == _directViewEnabled) return;
+            if (enabled)
+            {
+                if (!_gameMouseAgentReady)
+                {
+                    DiagnosticLog?.Invoke("子会话代理未连接，无法开启直连画面。");
+                    return;
+                }
+                var name = $"OKManager_DirectView_{Environment.ProcessId}_{++_directViewCounter}";
+                try
+                {
+                    _directView.Start(ChildSessionFrameBuffer.Create(name, Math.Max(_desktopWidth, 1), Math.Max(_desktopHeight, 1)));
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticLog?.Invoke($"直连画面共享内存创建失败：{ex.Message}");
+                    return;
+                }
+                _directViewEnabled = true;
+                if (!_directView.AttachInside(_axHost))
+                    DiagnosticLog?.Invoke("直连画面：未找到远程桌面输入窗口，鼠标点击可能无法传到子会话。");
+                DirectViewStreamChanged?.Invoke(name);
+                DiagnosticLog?.Invoke("已开启直连画面。");
+            }
+            else
+            {
+                _directViewEnabled = false;
+                DirectViewStreamChanged?.Invoke(null);
+                _directView.Stop();
+                _directView.Detach(_viewportHost);
+                DiagnosticLog?.Invoke("已关闭直连画面。");
+            }
+            UpdateDirectViewButton();
+            try { _axHost.Focus(); } catch { /* not connected yet */ }
+        }
+
+        /// <summary>FPS display: the agent reports how many frames the session draws each second, shown in the title bar.</summary>
+        private void SetFpsDisplay(bool enabled)
+        {
+            if (enabled == _fpsEnabled) return;
+            if (enabled && !_gameMouseAgentReady)
+            {
+                DiagnosticLog?.Invoke("子会话代理未连接，无法显示帧率。");
+                return;
+            }
+            _fpsEnabled = enabled;
+            _sessionFps = null;
+            FpsDisplayChanged?.Invoke(enabled);
+            UpdateFpsButton();
+            UpdateResolutionLabel();
+            try { _axHost.Focus(); } catch { /* not connected yet */ }
+        }
+
+        private void UpdateFpsButton()
+        {
+            _fpsButton.Text = $"{(_fpsEnabled ? "◉" : "○")}  FPS";
+            StyleToggleButton(_fpsButton, _fpsEnabled);
+            _barToolTip.SetToolTip(_fpsButton, Loc.Get("Child_PreviewFpsTip"));
+        }
+
+        /// <summary>"RTX 4070 Ti  ·  1920 × 1080", plus the session's frame rate while the FPS display is on.</summary>
+        private void UpdateResolutionLabel()
+        {
+            var text = ResolutionLabelText(!_fpsEnabled ? null : _sessionFps is { } fps ? $"{fps:0}" : "--");
+            if (_resolutionLabel.Text == text) return;
+            _resolutionLabel.Text = text;
+            ApplyTopBarDpiLayout();
+        }
+
+        /// <summary>
+        /// On: a lighter grey with a brighter border, next to the off state's dark grey. No accent colour, so the
+        /// title bar stays quiet; the ◉ / ○ mark says which state it is.
+        /// </summary>
+        private static void StyleToggleButton(Button button, bool on)
+        {
+            button.BackColor = on ? Color.FromArgb(70, 70, 78) : Color.FromArgb(42, 42, 48);
+            button.ForeColor = on ? Color.FromArgb(250, 250, 252) : Color.FromArgb(200, 200, 208);
+            button.FlatAppearance.BorderColor = on ? Color.FromArgb(120, 120, 130) : Color.FromArgb(68, 68, 76);
+            button.FlatAppearance.MouseOverBackColor = on ? Color.FromArgb(84, 84, 94) : Color.FromArgb(62, 62, 70);
+        }
+
+        private string ResolutionLabelText(string? fps)
+        {
+            var text = string.IsNullOrEmpty(_gpuText) ? _resolutionText : $"{_gpuText}  ·  {_resolutionText}";
+            return fps is null ? text : $"{text}  ·  {fps} FPS";
+        }
+
+        private void UpdateDirectViewButton()
+        {
+            _directViewButton.Text = $"{(_directViewEnabled ? "◉" : "○")}  {Loc.Get("Child_PreviewDirectView")}";
+            StyleToggleButton(_directViewButton, _directViewEnabled);
+            _barToolTip.SetToolTip(_directViewButton, Loc.Get("Child_PreviewDirectViewTip"));
+            if (_topBar is not null) ApplyTopBarDpiLayout();
+        }
+
         private void ToggleGameMouse()
         {
             _gameMouseEnabled = !_gameMouseEnabled;
@@ -2388,8 +2652,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _gameMouseButton.Text = _gameMouseEnabled
                 ? $"◉  {Loc.Get("Child_PreviewGameMouseOn")}"
                 : $"○  {Loc.Get("Child_PreviewGameMouse")}";
-            _gameMouseButton.BackColor = _gameMouseEnabled ? Color.FromArgb(0, 95, 184) : Color.FromArgb(42, 42, 48);
-            _gameMouseButton.FlatAppearance.MouseOverBackColor = _gameMouseEnabled ? Color.FromArgb(16, 110, 200) : Color.FromArgb(62, 62, 70);
+            StyleToggleButton(_gameMouseButton, _gameMouseEnabled);
             _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_gameMouseEnabled ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
             // The label changes width; re-lay out the title bar.
             if (_topBar is not null) ApplyTopBarDpiLayout();
@@ -2397,9 +2660,8 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdatePreviewLocalization()
         {
-            var title = Loc.Get("Child_PreviewWindowTitle");
-            Text = title;
-            _titleLabel.Text = title;
+            Text = Loc.Get("Child_PreviewWindowTitle"); // the taskbar keeps the full name
+            _titleLabel.Text = Loc.Get("Child_PreviewTitleShort");
             _fullScreenButton.Text = $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
             _switcherButton.Text = $"⧉  {Loc.Get("Child_PreviewSwitchWindow")}";
             _startButton.Text = $"⊞  {Loc.Get("Child_PreviewStart")}";
@@ -2407,6 +2669,8 @@ public sealed class RdpChildSessionHost : IDisposable
             _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
             UpdateGameMouseButton();
             UpdateMuteButton();
+            UpdateDirectViewButton();
+            UpdateFpsButton();
             ApplyTopBarDpiLayout();
             _exitOverlay.UpdateLocalization();
             if (_isFullScreen && !_fullScreenBounds.IsEmpty)
@@ -2444,6 +2708,11 @@ public sealed class RdpChildSessionHost : IDisposable
                     host.Bounds = bounds;
                 }
                 ApplyViewportScaling(containerSize, host as RdpAxHost);
+                if (_directView is not null)
+                {
+                    if (_directView.IsAttachedInside) _directView.Reposition();
+                    else if (_directView.Bounds != bounds) _directView.Bounds = bounds;
+                }
             }
         }
 
@@ -2541,6 +2810,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void RecreateAxHost()
         {
+            _directView.Detach(_viewportHost);
             try
             {
                 _axHost.DetachEvents();
@@ -2553,6 +2823,7 @@ public sealed class RdpChildSessionHost : IDisposable
             }
 
             _axHost = CreateAxHost();
+            _directView.BringToFront();
         }
 
         private short TryGetConnectedState()
@@ -2644,7 +2915,8 @@ public sealed class RdpChildSessionHost : IDisposable
             _desktopHeight = height;
             _lastSmartSizing = null;
             _lastAppliedZoomLevel = 100u;
-            _resolutionLabel.Text = $"{width} × {height}";
+            _resolutionText = $"{width} × {height}";
+            UpdateResolutionLabel();
             ApplyTopBarDpiLayout();
             if (!_hasUserSizedWindow)
             {
@@ -3115,6 +3387,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 _gameMouseTimer.Dispose();
                 _gameMouse.Dispose();
                 _audioMuter.Dispose();
+                _directView.Detach(_viewportHost);
                 if (!_exitOverlay.IsDisposed)
                 {
                     _exitOverlay.Dispose();

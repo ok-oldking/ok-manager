@@ -147,6 +147,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             },
             () => AppState.ChildSessionBlockedTasks.ToArray());
 
+        _rdpHost.SetPreviewToggles(AppState.ChildSessionDirectView, AppState.ChildSessionShowFps);
+        _rdpHost.PreviewTogglesChanged += (directView, fps) => Dispatcher.UIThread.Post(() =>
+        {
+            AppState.ChildSessionDirectView = directView;
+            AppState.ChildSessionShowFps = fps;
+            _ = StateStore.SaveAsync(AppState);
+        });
+
         _childRunner = new ChildSessionScriptRunner(Paths, _logHub, _pipeHost, _childController);
         _coordinator = new ScriptExecutionCoordinator(
             new IScriptSessionRunner[] { _mainRunner, _childRunner }, _logHub, Paths, () => AppState.GetRunMonitorOptions());

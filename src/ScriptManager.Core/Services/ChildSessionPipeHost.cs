@@ -33,6 +33,12 @@ public sealed class ChildSessionPipeHost : IDisposable
 
     public event Action<bool>? AgentConnectionChanged;
 
+    /// <summary>The agent reported the session's frame rate (raised on the pipe's read loop).</summary>
+    public event Action<double>? SessionFpsReported;
+
+    /// <summary>The agent reported the GPU that drives the session's display (raised on the pipe's read loop).</summary>
+    public event Action<string>? SessionGpuReported;
+
     /// <summary>Supplies known game window specs (from catalog &amp; custom scripts) to sync to the agent on connect.</summary>
     public Func<IReadOnlyList<GameWindowSpec>>? GameWindowsProvider { get; set; }
 
@@ -238,6 +244,26 @@ public sealed class ChildSessionPipeHost : IDisposable
         return true;
     }
 
+    /// <summary>Starts (non-null <paramref name="streamName"/>) or stops the direct view stream; false when no agent is connected.</summary>
+    public async Task<bool> SetDirectViewStreamAsync(string? streamName, CancellationToken cancellationToken = default)
+    {
+        if (!IsAgentConnected) return false;
+        await SendAsync(new AgentMessage
+        {
+            Type = streamName is null ? AgentMessageType.StopStream : AgentMessageType.StartStream,
+            StreamName = streamName
+        }, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Starts or stops the agent's frame rate reports; false when no agent is connected.</summary>
+    public async Task<bool> SetFpsReportAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (!IsAgentConnected) return false;
+        await SendAsync(new AgentMessage { Type = AgentMessageType.SetFpsReport, Enabled = enabled }, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     private long _pendingMouseX;
     private long _pendingMouseY;
     private int _mouseSendRunning;
@@ -379,6 +405,16 @@ public sealed class ChildSessionPipeHost : IDisposable
                     else if (!msg.IsElevated)
                         _logs.LogWarning("child-session", "子会话代理没有管理员权限，需要管理员权限的脚本将无法启动。", "子会话代理");
                 }
+                break;
+
+            case AgentMessageType.SessionGpu:
+                if (!string.IsNullOrWhiteSpace(msg.GpuName))
+                    SessionGpuReported?.Invoke(msg.GpuName);
+                break;
+
+            case AgentMessageType.SessionFps:
+                if (msg.FrameRate is { } fps)
+                    SessionFpsReported?.Invoke(fps);
                 break;
 
             case AgentMessageType.Log:

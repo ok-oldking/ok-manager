@@ -138,9 +138,23 @@ public sealed class ChildSessionSupportTests
     }
 
     [Theory]
+    [InlineData("NVIDIA GeForce RTX 4070 Ti", "RTX 4070 Ti")]
+    [InlineData("NVIDIA GeForce RTX 5090 Laptop GPU", "RTX 5090 Laptop GPU")]
+    [InlineData("NVIDIA RTX A4000", "RTX A4000")]
+    [InlineData("AMD Radeon RX 7900 XTX", "Radeon RX 7900 XTX")]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Arc A770 Graphics")]
+    [InlineData("Intel(R) Graphics", "Intel Graphics")]
+    public void ShortenGpuName_DropsTheVendor(string name, string expected)
+    {
+        Assert.Equal(expected, RdpChildSessionHost.ShortenGpuName(name));
+    }
+
+    [Theory]
+    [InlineData(8, 120)]
+    [InlineData(1, 120)]
+    [InlineData(9, 60)]
     [InlineData(15, 60)]
     [InlineData(16, 60)]
-    [InlineData(1, 60)]
     [InlineData(17, 30)]
     [InlineData(33, 30)]
     [InlineData(0, 30)]

@@ -31,7 +31,22 @@ public enum AgentMessageType
     SendShortcut,
 
     /// <summary>Host → agent: move the Child Session mouse by <see cref="AgentMessage.MouseDeltaX"/>/<see cref="AgentMessage.MouseDeltaY"/> (game mouse mode).</summary>
-    MouseMove
+    MouseMove,
+
+    /// <summary>Host → agent: start copying the session display into the shared frame buffer <see cref="AgentMessage.StreamName"/> (direct view).</summary>
+    StartStream,
+
+    /// <summary>Host → agent: stop the direct view stream.</summary>
+    StopStream,
+
+    /// <summary>Host → agent: start (<see cref="AgentMessage.Enabled"/> true) or stop reporting the session's frame rate.</summary>
+    SetFpsReport,
+
+    /// <summary>Agent → host: frames the session drew in the last second (<see cref="AgentMessage.FrameRate"/>).</summary>
+    SessionFps,
+
+    /// <summary>Agent → host: the GPU that drives the session's display (<see cref="AgentMessage.GpuName"/>).</summary>
+    SessionGpu
 }
 
 /// <summary>Shortcuts the preview window can press inside the Child Session, where Alt+Tab and Win stay on the main desktop.</summary>
@@ -55,6 +70,18 @@ public sealed class AgentMessage
     /// <summary>MouseMove: relative movement in mouse counts, as read from the main desktop's raw mouse input.</summary>
     public int? MouseDeltaX { get; set; }
     public int? MouseDeltaY { get; set; }
+
+    /// <summary>StartStream: name of the shared frame buffer the host created (without the Global\ prefix).</summary>
+    public string? StreamName { get; set; }
+
+    /// <summary>SetFpsReport: whether to report the frame rate.</summary>
+    public bool? Enabled { get; set; }
+
+    /// <summary>SessionFps: frames per second the session drew.</summary>
+    public double? FrameRate { get; set; }
+
+    /// <summary>SessionGpu: the GPU's name, as Windows reports it.</summary>
+    public string? GpuName { get; set; }
     public string? ScriptId { get; set; }
     public string? Executable { get; set; }
     public string? Arguments { get; set; }

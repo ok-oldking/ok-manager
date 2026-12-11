@@ -21,6 +21,9 @@ internal static class Program
     private static readonly SemaphoreSlim WriteLock = new(1, 1);
     private static volatile IReadOnlyList<GameWindowFitRule> _syncedGameWindowRules = Array.Empty<GameWindowFitRule>();
     private static StreamWriter? _writer;
+    private static DirectViewStreamer? _directView;
+    private static DirectViewStreamer? _fpsCounter;
+    private static CancellationTokenSource? _fpsReportCts;
 
     public static async Task<int> Main(string[] args)
     {
@@ -84,6 +87,7 @@ internal static class Program
                 {
                     case AgentMessageType.Ping:
                         await SendPongAsync(cts.Token).ConfigureAwait(false);
+                        SendSessionGpu(DirectViewStreamer.GetDisplayAdapterName());
                         break;
 
                     case AgentMessageType.StartScript:
@@ -145,6 +149,25 @@ internal static class Program
                         mouseMoveFailing = mouseError is not null;
                         break;
 
+                    case AgentMessageType.StartStream:
+                        StopDirectView();
+                        if (!string.IsNullOrWhiteSpace(msg.StreamName))
+                        {
+                            lock (_captureLock) _directViewStreamName = msg.StreamName;
+                            StartDirectView(msg.StreamName);
+                            UpdateFpsCounter(); // direct view counts the frames now
+                        }
+                        break;
+
+                    case AgentMessageType.StopStream:
+                        StopDirectView();
+                        UpdateFpsCounter();
+                        break;
+
+                    case AgentMessageType.SetFpsReport:
+                        SetFpsReport(msg.Enabled == true, cts.Token);
+                        break;
+
                     case AgentMessageType.Shutdown:
                         StopAllScripts();
                         cts.Cancel();
@@ -158,6 +181,8 @@ internal static class Program
         }
         finally
         {
+            SetFpsReport(false, CancellationToken.None);
+            StopDirectView();
             StopAllScripts();
             _writer?.Dispose();
             _writer = null;
@@ -458,6 +483,171 @@ internal static class Program
             }));
         managed.Recorder.Start();
     }
+
+    /// <summary>Tells the host which GPU drives the session's display, for the preview's title bar.</summary>
+    private static void SendSessionGpu(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        _ = Task.Run(async () =>
+        {
+            try { await SendAsync(new AgentMessage { Type = AgentMessageType.SessionGpu, GpuName = name }).ConfigureAwait(false); }
+            catch { /* the pipe is closing */ }
+        });
+    }
+
+    private static readonly object _captureLock = new();
+    private static string? _directViewStreamName; // the stream the host asked for; null while direct view is off
+
+    private static void StartDirectView(string streamName)
+    {
+        lock (_captureLock)
+        {
+            try
+            {
+                var streamer = DirectViewStreamer.Start(streamName, SendChildSessionLog);
+                streamer.Lost += reason => RestartDirectView(streamer, streamName, reason);
+                _directView = streamer;
+                SendSessionGpu(streamer.AdapterName); // the display may have moved to another GPU
+            }
+            catch (Exception ex)
+            {
+                SendChildSessionLog($"直连画面启动失败：{ex.Message}", LogLevelKind.Warning);
+            }
+        }
+    }
+
+    /// <summary>Starts a fresh capture when the running one stopped working (unless direct view was turned off).</summary>
+    private static void RestartDirectView(DirectViewStreamer lost, string streamName, string reason)
+    {
+        lock (_captureLock)
+        {
+            if (!ReferenceEquals(_directView, lost)) return;
+            SendChildSessionLog($"直连画面已重新开始捕获（{reason}）。");
+            _directView = null;
+            try { lost.Dispose(); } catch { }
+        }
+        Thread.Sleep(500); // let a display that is being re-created settle
+        lock (_captureLock)
+        {
+            // Turned off, or turned off and on again, meanwhile.
+            if (_directView is not null || _directViewStreamName != streamName) return;
+            StartDirectView(streamName);
+        }
+    }
+
+    private static void StopDirectView()
+    {
+        DirectViewStreamer? streamer;
+        lock (_captureLock)
+        {
+            _directViewStreamName = null;
+            streamer = Interlocked.Exchange(ref _directView, null);
+        }
+        if (streamer is null) return;
+        try { streamer.Dispose(); }
+        catch (Exception ex) { SendChildSessionLog($"直连画面停止时出错：{ex.Message}", LogLevelKind.Warning); }
+    }
+
+    /// <summary>
+    /// FPS display: once a second, sends how many frames the session drew, counted by direct view's capture when it
+    /// runs and otherwise by a capture that only counts.
+    /// </summary>
+    private static void SetFpsReport(bool enabled, CancellationToken agentToken)
+    {
+        Interlocked.Exchange(ref _fpsReportCts, null)?.Cancel();
+        if (enabled)
+        {
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(agentToken);
+            _fpsReportCts = cts;
+            UpdateFpsCounter();
+            _ = Task.Run(() => ReportFpsLoopAsync(cts.Token));
+        }
+        else
+        {
+            UpdateFpsCounter();
+        }
+    }
+
+    /// <summary>Runs the counting-only capture exactly while the FPS display is on and direct view is off.</summary>
+    private static void UpdateFpsCounter()
+    {
+        lock (_captureLock) UpdateFpsCounterLocked();
+    }
+
+    private static void UpdateFpsCounterLocked()
+    {
+        var wanted = _fpsReportCts is not null && _directView is null;
+        if (wanted && _fpsCounter is null)
+        {
+            try
+            {
+                var counter = DirectViewStreamer.StartCounting(SendChildSessionLog);
+                counter.Lost += _ =>
+                {
+                    // The display was replaced: count on the new one.
+                    if (!ReferenceEquals(_fpsCounter, counter)) return;
+                    _fpsCounter = null;
+                    try { counter.Dispose(); } catch { }
+                    Thread.Sleep(500);
+                    UpdateFpsCounter();
+                };
+                _fpsCounter = counter;
+            }
+            catch (Exception ex) { SendChildSessionLog($"帧率统计启动失败：{ex.Message}", LogLevelKind.Warning); }
+        }
+        else if (!wanted && _fpsCounter is not null)
+        {
+            var counter = _fpsCounter;
+            _fpsCounter = null;
+            try { counter.Dispose(); } catch { }
+        }
+    }
+
+    private static async Task ReportFpsLoopAsync(CancellationToken ct)
+    {
+        DirectViewStreamer? source = null;
+        long lastFrames = 0;
+        var clock = Stopwatch.StartNew();
+        var lastTime = TimeSpan.Zero;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(1000, ct).ConfigureAwait(false);
+                var current = _directView ?? _fpsCounter;
+                var now = clock.Elapsed;
+                if (current is null) continue;
+                var frames = current.FramesCaptured;
+                if (!ReferenceEquals(current, source))
+                {
+                    // The counting capture changed (direct view turned on or off): start over from it.
+                    source = current;
+                    lastFrames = frames;
+                    lastTime = now;
+                    continue;
+                }
+                var fps = (frames - lastFrames) / (now - lastTime).TotalSeconds;
+                lastFrames = frames;
+                lastTime = now;
+                await SendAsync(new AgentMessage { Type = AgentMessageType.SessionFps, FrameRate = Math.Round(fps, 1) }, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static void SendChildSessionLog(string message) => SendChildSessionLog(message, LogLevelKind.Info);
+
+    private static void SendChildSessionLog(string message, LogLevelKind level)
+        => _ = SendAsync(new AgentMessage
+        {
+            Type = AgentMessageType.Log,
+            ScriptId = "child-session",
+            LogLevel = level,
+            LogSource = "ChildAgent",
+            Message = message
+        });
 
     private static void StopScript(string scriptId)
     {

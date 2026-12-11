@@ -290,7 +290,7 @@ public partial class ChildSessionViewModel : ViewModelBase
 
     /// <summary>Frame rates the Child Session can run at; Windows defaults remote sessions to 30.</summary>
     public IReadOnlyList<ChildSessionFrameRateOption> FrameRateOptions { get; } =
-        [new("30 FPS", 30), new("60 FPS", 60)];
+        [new("30 FPS", 30), new("60 FPS", 60), new("120 FPS", 120)];
 
     [ObservableProperty]
     private ChildSessionFrameRateOption _selectedFrameRate;

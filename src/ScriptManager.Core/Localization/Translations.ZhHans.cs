@@ -365,7 +365,7 @@ internal static partial class Translations
         ["Child_LabelAgentPipe"] = "子会话代理 (命名管道):",
         ["Child_RdpCardTitle"] = "本地回环 RDP 会话控制",
         ["Child_LabelConnectionState"] = "连接状态:",
-        ["Child_LabelResolution"] = "桌面分辨率:",        ["Child_LabelFrameRate"] = "帧率:",        ["Child_FrameRateHint"] = "下次登录子会话时生效。60 FPS 会占用更多 GPU 和 CPU。",        ["Child_FrameRateSet"] = "子会话帧率已设为 {0} FPS，下次登录子会话时生效。",        ["Child_FrameRateSetSignOut"] = "子会话帧率已设为 {0} FPS。请注销子会话后重新启动以生效。",        ["Child_FrameRateSetLog"] = "子会话帧率已设为 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子会话帧率失败：{0}",        ["Child_VideoEncodingSetLog"] = "已为子会话启用 GPU 视频编码与高画质（{0}），下次登录子会话时生效。",        ["Child_VideoEncodingFailed"] = "为子会话启用 GPU 视频编码失败：{0}",
+        ["Child_LabelResolution"] = "桌面分辨率:",        ["Child_LabelFrameRate"] = "帧率:",        ["Child_FrameRateHint"] = "下次登录子会话时生效。帧率越高，占用的 GPU 和 CPU 越多。",        ["Child_FrameRateSet"] = "子会话帧率已设为 {0} FPS，下次登录子会话时生效。",        ["Child_FrameRateSetSignOut"] = "子会话帧率已设为 {0} FPS。请注销子会话后重新启动以生效。",        ["Child_FrameRateSetLog"] = "子会话帧率已设为 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子会话帧率失败：{0}",        ["Child_VideoEncodingSetLog"] = "已为子会话启用 GPU 视频编码与高画质（{0}），下次登录子会话时生效。",        ["Child_VideoEncodingFailed"] = "为子会话启用 GPU 视频编码失败：{0}",
         ["Child_ConnectBtn"] = "连接子会话",
         ["Child_DisconnectBtn"] = "断开连接",
         ["Child_LogoffOtherSessionsBtn"] = "关闭其他子会话",
@@ -382,6 +382,7 @@ internal static partial class Translations
         ["Child_LogoffOtherPartial"] = "已请求注销 {0} 个会话，{1} 个失败，请查看日志。",
         ["Child_ShowPreviewBtn"] = "显示预览",
         ["Child_PreviewWindowTitle"] = "OK脚本管家 — Windows 子会话预览",
+        ["Child_PreviewTitleShort"] = "子会话",
         ["Child_PreviewFullScreen"] = "全屏",
         ["Child_PreviewSwitchWindow"] = "切换窗口",
         ["Child_PreviewSwitchWindowTip"] = "在子会话中打开窗口切换器（Alt+Tab 只作用于你自己的桌面），点击窗口即可切换",
@@ -391,6 +392,9 @@ internal static partial class Translations
         ["Child_PreviewGameMouseOn"] = "游戏鼠标 · 按住 Alt 释放鼠标",
         ["Child_PreviewGameMouseOnTip"] = "游戏鼠标已开启：子会话画面处于焦点时，鼠标移动会像真实鼠标一样发送到子会话，游戏可以转动视角，鼠标会被锁定在此窗口内。按住 Alt 可临时释放鼠标。点击关闭。",
         ["Child_PreviewGameMouseOffTip"] = "开启游戏鼠标：让鼠标移动能在子会话中转动游戏视角。子会话画面处于焦点时鼠标会被锁定在此窗口内，按住 Alt 可临时释放。",
+        ["Child_PreviewDirectView"] = "直连画面",
+        ["Child_PreviewDirectViewTip"] = "直连画面：在子会话内捕获画面并按子会话的完整帧率显示，替代远程桌面画面。输入仍经由远程桌面。试验功能。",
+        ["Child_PreviewFpsTip"] = "在分辨率旁显示子会话帧率：子会话每秒绘制的帧数。",
         ["Child_RdpServiceRestartWaiting"] = "远程桌面服务意外停止。Windows 重启该服务后（约 1 分钟）将自动重新连接子会话…",
         ["Child_RdpServiceRestartTimeout"] = "Windows 未在 3 分钟内重启远程桌面服务。",
         ["Child_RdpServiceReconnected"] = "远程桌面服务重启后，已重新连接子会话。",

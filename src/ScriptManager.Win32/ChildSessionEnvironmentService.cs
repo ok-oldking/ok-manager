@@ -874,10 +874,15 @@ public sealed class ChildSessionEnvironmentService
     /// <summary>DWMFRAMEINTERVAL that lifts remote sessions from the default 30 fps to 60 fps.</summary>
     public const int DwmFrameInterval60Fps = 15;
 
+    /// <summary>
+    /// DWMFRAMEINTERVAL for 120 fps (a frame every 8 ms); direct view's capture measured about 125 fps with it.
+    /// </summary>
+    public const int DwmFrameInterval120Fps = 8;
+
     /// <summary>"Configure image quality for RemoteFX Adaptive Graphics": 1 lossless, 2 high, 3 medium (default), 4 low.</summary>
     public const int ImageQualityHigh = 2;
 
-    /// <summary>The frame rate remote sessions (the Child Session included) run at: 60 or 30, the Windows default.</summary>
+    /// <summary>The frame rate remote sessions (the Child Session included) run at: 120, 60 or 30, the Windows default.</summary>
     public static int ReadSessionFrameRate()
     {
         try
@@ -891,22 +896,28 @@ public sealed class ChildSessionEnvironmentService
         }
     }
 
-    /// <summary>60 when DWMFRAMEINTERVAL asks for a frame every 16 ms or less, otherwise the default 30.</summary>
+    /// <summary>
+    /// 120 when DWMFRAMEINTERVAL asks for a frame every 8 ms or less, 60 for every 16 ms or less, otherwise the
+    /// default 30.
+    /// </summary>
     public static int EvaluateSessionFrameRate(object? rawValue) => rawValue switch
     {
-        int i when i is > 0 and <= 16 => 60,
+        int i when i is > 0 and <= 8 => 120,
+        int i when i is > 8 and <= 16 => 60,
         _ => 30
     };
 
     /// <summary>
-    /// Sets the remote session frame rate to 60 (DWMFRAMEINTERVAL = 15) or back to the Windows default of 30
+    /// Sets the remote session frame rate to 120 (DWMFRAMEINTERVAL = 8), 60 (15) or back to the Windows default of 30
     /// (value removed). Takes effect at the Child Session's next logon. Needs administrator rights.
     /// </summary>
     public static void SetSessionFrameRate(int fps)
     {
         using var key = Registry.LocalMachine.CreateSubKey(WinStationsSubKey, writable: true)
             ?? throw new InvalidOperationException($@"HKLM\{WinStationsSubKey} not found.");
-        if (fps >= 60)
+        if (fps >= 120)
+            key.SetValue(DwmFrameIntervalValueName, DwmFrameInterval120Fps, RegistryValueKind.DWord);
+        else if (fps >= 60)
             key.SetValue(DwmFrameIntervalValueName, DwmFrameInterval60Fps, RegistryValueKind.DWord);
         else
             key.DeleteValue(DwmFrameIntervalValueName, throwOnMissingValue: false);

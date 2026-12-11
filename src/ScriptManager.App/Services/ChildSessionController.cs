@@ -73,6 +73,10 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         _rdpHost.PreviewVisibilityChanged += visible => PreviewVisibilityChanged?.Invoke(visible);
         _rdpHost.ShortcutRequested += shortcut => _ = SendShortcutAsync(shortcut);
         _rdpHost.GameMouseMoved += (dx, dy) => _pipeHost.QueueMouseMove(dx, dy);
+        _rdpHost.DirectViewStreamChanged += name => _ = SetDirectViewStreamAsync(name);
+        _rdpHost.FpsDisplayChanged += enabled => _ = SetFpsReportAsync(enabled);
+        _pipeHost.SessionFpsReported += fps => _rdpHost.ShowSessionFps(fps);
+        _pipeHost.SessionGpuReported += name => _rdpHost.ShowSessionGpu(name);
         _rdpHost.SetGameMouseAgentReady(_pipeHost.IsAgentConnected);
         _pipeHost.AgentConnectionChanged += connected =>
         {
@@ -92,6 +96,34 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         catch (Exception ex)
         {
             _logs.LogWarning("child-session", $"发送子会话快捷键失败：{ex.Message}", "子会话");
+        }
+    }
+
+    /// <summary>Starts or stops the agent's frame rate reports for the preview's FPS display. Never throws.</summary>
+    private async Task SetFpsReportAsync(bool enabled)
+    {
+        try
+        {
+            if (!await _pipeHost.SetFpsReportAsync(enabled).ConfigureAwait(false) && enabled)
+                _logs.LogWarning("child-session", "子会话代理未连接，无法显示帧率。", "子会话");
+        }
+        catch (Exception ex)
+        {
+            _logs.LogWarning("child-session", $"切换帧率显示失败：{ex.Message}", "子会话");
+        }
+    }
+
+    /// <summary>Starts or stops the agent's direct view stream. Never throws.</summary>
+    private async Task SetDirectViewStreamAsync(string? streamName)
+    {
+        try
+        {
+            if (!await _pipeHost.SetDirectViewStreamAsync(streamName).ConfigureAwait(false))
+                _logs.LogWarning("child-session", "子会话代理未连接，无法切换直连画面。", "子会话");
+        }
+        catch (Exception ex)
+        {
+            _logs.LogWarning("child-session", $"切换直连画面失败：{ex.Message}", "子会话");
         }
     }
 
@@ -635,10 +667,10 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     /// Turns the LimitBlankPasswordUse policy off or back on. Only called after the user
     /// confirmed it, since allowing blank-password network logons lowers the machine's security.
     /// </summary>
-    /// <summary>Frame rate the Child Session runs at: 30 (the Windows default) or 60.</summary>
+    /// <summary>Frame rate the Child Session runs at: 30 (the Windows default), 60 or 120.</summary>
     public int SessionFrameRate => ChildSessionEnvironmentService.ReadSessionFrameRate();
 
-    /// <summary>Sets the Child Session frame rate (30 or 60); it applies from the next Child Session logon.</summary>
+    /// <summary>Sets the Child Session frame rate (30, 60 or 120); it applies from the next Child Session logon.</summary>
     public (bool Success, string Message) SetSessionFrameRate(int fps)
     {
         try

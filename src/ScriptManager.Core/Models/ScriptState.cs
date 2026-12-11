@@ -88,6 +88,12 @@ public sealed class AppState
     public int ChildSessionHeight { get; set; } = 1080;
     public bool ChildSessionMatchPrimary { get; set; }
 
+    /// <summary>Show the Child Session preview through direct view whenever the agent runs.</summary>
+    public bool ChildSessionDirectView { get; set; } = true;
+
+    /// <summary>Show the Child Session's frame rate in the preview's title bar.</summary>
+    public bool ChildSessionShowFps { get; set; }
+
     /// <summary>Full paths of the user's logon tasks to keep from starting while a child session logs on.</summary>
     public List<string> ChildSessionBlockedTasks { get; set; } = new();
 
@@ -170,6 +176,8 @@ public sealed class AppState
         ChildSessionWidth = source.ChildSessionWidth;
         ChildSessionHeight = source.ChildSessionHeight;
         ChildSessionMatchPrimary = source.ChildSessionMatchPrimary;
+        ChildSessionDirectView = source.ChildSessionDirectView;
+        ChildSessionShowFps = source.ChildSessionShowFps;
         ChildSessionBlockedTasks = source.ChildSessionBlockedTasks ?? new();
         AutoStartWithWindows = source.AutoStartWithWindows;
         AutoCheckAppUpdate = source.AutoCheckAppUpdate;

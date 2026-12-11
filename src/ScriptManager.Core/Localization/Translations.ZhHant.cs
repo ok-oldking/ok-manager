@@ -365,7 +365,7 @@ internal static partial class Translations
         ["Child_LabelAgentPipe"] = "子工作階段代理 (具名管道):",
         ["Child_RdpCardTitle"] = "本機迴路 RDP 工作階段控制",
         ["Child_LabelConnectionState"] = "連線狀態:",
-        ["Child_LabelResolution"] = "桌面解析度:",        ["Child_LabelFrameRate"] = "影格率:",        ["Child_FrameRateHint"] = "下次登入子工作階段時生效。60 FPS 會佔用更多 GPU 和 CPU。",        ["Child_FrameRateSet"] = "子工作階段影格率已設為 {0} FPS，下次登入子工作階段時生效。",        ["Child_FrameRateSetSignOut"] = "子工作階段影格率已設為 {0} FPS。請登出子工作階段後重新啟動以生效。",        ["Child_FrameRateSetLog"] = "子工作階段影格率已設為 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子工作階段影格率失敗：{0}",        ["Child_VideoEncodingSetLog"] = "已為子工作階段啟用 GPU 視訊編碼與高畫質（{0}），下次登入子工作階段時生效。",        ["Child_VideoEncodingFailed"] = "為子工作階段啟用 GPU 視訊編碼失敗：{0}",
+        ["Child_LabelResolution"] = "桌面解析度:",        ["Child_LabelFrameRate"] = "影格率:",        ["Child_FrameRateHint"] = "下次登入子工作階段時生效。影格率越高，佔用的 GPU 和 CPU 越多。",        ["Child_FrameRateSet"] = "子工作階段影格率已設為 {0} FPS，下次登入子工作階段時生效。",        ["Child_FrameRateSetSignOut"] = "子工作階段影格率已設為 {0} FPS。請登出子工作階段後重新啟動以生效。",        ["Child_FrameRateSetLog"] = "子工作階段影格率已設為 {0} FPS。",        ["Child_FrameRateFailed"] = "修改子工作階段影格率失敗：{0}",        ["Child_VideoEncodingSetLog"] = "已為子工作階段啟用 GPU 視訊編碼與高畫質（{0}），下次登入子工作階段時生效。",        ["Child_VideoEncodingFailed"] = "為子工作階段啟用 GPU 視訊編碼失敗：{0}",
         ["Child_ConnectBtn"] = "連線子工作階段",
         ["Child_DisconnectBtn"] = "中斷連線",
         ["Child_LogoffOtherSessionsBtn"] = "關閉其他子工作階段",
@@ -382,6 +382,7 @@ internal static partial class Translations
         ["Child_LogoffOtherPartial"] = "已請求登出 {0} 個工作階段，{1} 個失敗，請查看日誌。",
         ["Child_ShowPreviewBtn"] = "顯示預覽",
         ["Child_PreviewWindowTitle"] = "OK腳本管家 — Windows 子工作階段預覽",
+        ["Child_PreviewTitleShort"] = "子工作階段",
         ["Child_PreviewFullScreen"] = "全螢幕",
         ["Child_PreviewSwitchWindow"] = "切換視窗",
         ["Child_PreviewSwitchWindowTip"] = "在子工作階段中開啟視窗切換器（Alt+Tab 只作用於你自己的桌面），點擊視窗即可切換",
@@ -391,6 +392,9 @@ internal static partial class Translations
         ["Child_PreviewGameMouseOn"] = "遊戲滑鼠 · 按住 Alt 釋放滑鼠",
         ["Child_PreviewGameMouseOnTip"] = "遊戲滑鼠已開啟：子工作階段畫面處於焦點時，滑鼠移動會像真實滑鼠一樣傳送到子工作階段，遊戲可以轉動視角，滑鼠會被鎖定在此視窗內。按住 Alt 可暫時釋放滑鼠。點擊關閉。",
         ["Child_PreviewGameMouseOffTip"] = "開啟遊戲滑鼠：讓滑鼠移動能在子工作階段中轉動遊戲視角。子工作階段畫面處於焦點時滑鼠會被鎖定在此視窗內，按住 Alt 可暫時釋放。",
+        ["Child_PreviewDirectView"] = "直連畫面",
+        ["Child_PreviewDirectViewTip"] = "直連畫面：在子工作階段內擷取畫面並依子工作階段的完整影格率顯示，取代遠端桌面畫面。輸入仍經由遠端桌面。試驗功能。",
+        ["Child_PreviewFpsTip"] = "在解析度旁顯示子工作階段影格率：子工作階段每秒繪製的影格數。",
         ["Child_RdpServiceRestartWaiting"] = "遠端桌面服務意外停止。Windows 重新啟動該服務後（約 1 分鐘）將自動重新連線子工作階段…",
         ["Child_RdpServiceRestartTimeout"] = "Windows 未在 3 分鐘內重新啟動遠端桌面服務。",
         ["Child_RdpServiceReconnected"] = "遠端桌面服務重新啟動後，已重新連線子工作階段。",
