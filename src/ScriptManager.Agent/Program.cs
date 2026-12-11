@@ -71,6 +71,17 @@ internal static class Program
                     }),
                     fitUnknownOversizedWindows: true);
                 _ = Task.Run(() => sessionFitter.RunAsync(TimeSpan.FromSeconds(2), cts.Token), cts.Token);
+                _ = Task.Run(() => ChildSessionTaskbar.RunAsync(
+                    TimeSpan.FromSeconds(3),
+                    message => _ = SendAsync(new AgentMessage
+                    {
+                        Type = AgentMessageType.Log,
+                        ScriptId = "child-session",
+                        LogLevel = LogLevelKind.Info,
+                        LogSource = "ChildAgent",
+                        Message = message
+                    }),
+                    cts.Token), cts.Token);
             }
 
             while (!cts.IsCancellationRequested && client.IsConnected)
