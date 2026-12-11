@@ -140,6 +140,12 @@ public sealed class AppState
     /// <summary>PC local hour (0-23) at which the logical day refreshes for reports and daily project status. Default 5 (05:00).</summary>
     public int DailyResetHour { get; set; } = 5;
 
+    /// <summary>
+    /// GPU every supported game is set to in Windows' per-app graphics preferences: "" leaves them alone,
+    /// otherwise a <see cref="Services.GameGpuPreferenceService"/> mode ("auto", "high", "power", "adapter:…").
+    /// </summary>
+    public string GameGpuPreference { get; set; } = string.Empty;
+
     /// <summary>The run report settings to use now; null when reports are off.</summary>
     public RunMonitorOptions? GetRunMonitorOptions() => RunReportEnabled
         ? new RunMonitorOptions(
@@ -194,6 +200,7 @@ public sealed class AppState
         RunReportIntervalSeconds = source.RunReportIntervalSeconds;
         RunReportStuckMinutes = source.RunReportStuckMinutes;
         DailyResetHour = Math.Clamp(source.DailyResetHour, 0, 23);
+        GameGpuPreference = source.GameGpuPreference ?? string.Empty;
         LastRunVersion = source.LastRunVersion;
         MirrorChyanCdk = source.MirrorChyanCdk;
         AutoHideEmulatorWindow = source.AutoHideEmulatorWindow;

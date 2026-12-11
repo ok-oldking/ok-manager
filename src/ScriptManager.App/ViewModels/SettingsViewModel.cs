@@ -19,6 +19,11 @@ public sealed record LanguageOption(string Key, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record GameGpuOption(string Mode, string Label)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>Global settings page: language, theme, run reports, daily reset hour, and the MirrorChyan CDK shared by all projects.</summary>
 public partial class SettingsViewModel : ViewModelBase
 {
@@ -44,6 +49,8 @@ public partial class SettingsViewModel : ViewModelBase
         _selectedReportInterval = Closest(_reportIntervals, appState.RunReportIntervalSeconds);
         _selectedStuckMinutes = Closest(_stuckMinuteOptions, appState.RunReportStuckMinutes);
         _selectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(appState.DailyResetHour));
+        _gameGpuOptions = BuildGameGpuOptions();
+        _selectedGameGpu = FindGameGpu(_gameGpuOptions, appState.GameGpuPreference);
 
         ApplyTheme(_selectedTheme.Key);
         Reload();
@@ -147,6 +154,9 @@ public partial class SettingsViewModel : ViewModelBase
             StuckMinuteOptions = BuildStuckMinuteOptions();
             SelectedStuckMinutes = Closest(StuckMinuteOptions, stuckVal);
 
+            GameGpuOptions = BuildGameGpuOptions();
+            SelectedGameGpu = FindGameGpu(GameGpuOptions, _appState.GameGpuPreference);
+
             CdkStatus = HasCdk ? Loc.Get("Settings_CdkSet") : Loc.Get("Settings_CdkNotSet");
         }
         finally
@@ -163,6 +173,7 @@ public partial class SettingsViewModel : ViewModelBase
         {
             RunReportEnabled = _appState.RunReportEnabled;
             SelectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(_appState.DailyResetHour));
+            SelectedGameGpu = FindGameGpu(GameGpuOptions, _appState.GameGpuPreference);
             Loc.SetLanguage(_appState.LanguagePreference);
             ApplyTheme(_appState.ThemePreference);
         }
@@ -317,6 +328,84 @@ public partial class SettingsViewModel : ViewModelBase
         _appState.DailyResetHour = value.Value;
         await _stateStore.SaveAsync(_appState);
         DailyResetHourChanged?.Invoke(value.Value);
+    }
+
+    // ── Game GPU ─────────────────────────────────────────────────────────────
+
+    /// <summary>Raised after the user picks another game GPU; the new mode is already saved.</summary>
+    public event Action<string>? GameGpuPreferenceChanged;
+
+    [ObservableProperty]
+    private IReadOnlyList<GameGpuOption> _gameGpuOptions;
+
+    [ObservableProperty]
+    private GameGpuOption _selectedGameGpu;
+
+    /// <summary>Which game exes the setting was last written to, shown under the picker.</summary>
+    [ObservableProperty]
+    private string _gameGpuStatus = string.Empty;
+
+    private static IReadOnlyList<GameGpuOption> BuildGameGpuOptions()
+    {
+        var options = new List<GameGpuOption>
+        {
+            new(GameGpuPreferenceService.ModeUnchanged, Loc.Get("Settings_GameGpuUnchanged")),
+            new(GameGpuPreferenceService.ModeAuto, Loc.Get("Settings_GameGpuAuto")),
+            new(GameGpuPreferenceService.ModeHighPerformance, Loc.Get("Settings_GameGpuHigh")),
+            new(GameGpuPreferenceService.ModePowerSaving, Loc.Get("Settings_GameGpuPower")),
+        };
+        try
+        {
+            foreach (var gpu in ScriptManager.Win32.GpuAdapterList.Get())
+                options.Add(new(GameGpuPreferenceService.AdapterPrefix + gpu.AdapterKey, gpu.Name));
+        }
+        catch
+        {
+            // No DXGI: the generic choices still work.
+        }
+        return options;
+    }
+
+    private static GameGpuOption FindGameGpu(IReadOnlyList<GameGpuOption> options, string? mode)
+    {
+        var found = options.FirstOrDefault(o => string.Equals(o.Mode, mode ?? string.Empty, StringComparison.OrdinalIgnoreCase));
+        if (found is not null) return found;
+        // A GPU that is not installed (any more): keep it selectable so the choice is not silently dropped.
+        return mode is { Length: > 0 }
+            ? new GameGpuOption(mode, mode.StartsWith(GameGpuPreferenceService.AdapterPrefix, StringComparison.Ordinal)
+                ? mode[GameGpuPreferenceService.AdapterPrefix.Length..] : mode)
+            : options[0];
+    }
+
+    /// <summary>Shows a confirmation (title, message, confirm button text); true to go ahead.</summary>
+    public Func<string, string, string, Task<bool>>? ConfirmGameGpuHandler { get; set; }
+
+    async partial void OnSelectedGameGpuChanged(GameGpuOption value)
+    {
+        if (value is null || _isRefreshingLocale || string.Equals(_appState.GameGpuPreference, value.Mode, StringComparison.Ordinal)) return;
+
+        // Anything but "Don't change" rewrites Windows settings that also apply on the main desktop: ask first.
+        if (GameGpuPreferenceService.IsActive(value.Mode) && ConfirmGameGpuHandler is not null
+            && !await ConfirmGameGpuHandler(
+                Loc.Get("Settings_GameGpuConfirmTitle"),
+                Loc.Format("Settings_GameGpuConfirmMessage", value.Label),
+                Loc.Get("Settings_GameGpuConfirmBtn")))
+        {
+            var previous = FindGameGpu(GameGpuOptions, _appState.GameGpuPreference);
+            // After the combo box finishes its own selection change, or it keeps showing the refused choice.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _isRefreshingLocale = true;
+                try { SelectedGameGpu = previous; }
+                finally { _isRefreshingLocale = false; }
+            });
+            return;
+        }
+
+        _appState.GameGpuPreference = value.Mode;
+        GameGpuStatus = string.Empty;
+        await _stateStore.SaveAsync(_appState);
+        GameGpuPreferenceChanged?.Invoke(value.Mode);
     }
 
     public static void ApplyTheme(string preference)

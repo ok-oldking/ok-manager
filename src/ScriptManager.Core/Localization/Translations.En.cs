@@ -383,7 +383,7 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "Show Preview",
         ["Child_PreviewWindowTitle"] = "OK-Manager — Windows Child Session Preview",
         ["Child_PreviewTitleShort"] = "Child Session",
-        ["Child_PreviewDisplayGpu"] = "Display {0}",
+        ["Child_PreviewDisplayGpu"] = "Desktop {0}",
         ["Child_PreviewGameGpu"] = "Game {0}",
         ["Child_PreviewFullScreen"] = "Full Screen",
         ["Child_PreviewSwitchWindow"] = "Switch window",
@@ -504,6 +504,19 @@ internal static partial class Translations
         ["Settings_StuckThreshold"] = "Stuck Threshold",
         ["Settings_DailyResetTitle"] = "Daily Reset Hour",
         ["Settings_DailyResetDesc"] = "Defines when a new logical day begins in local time for grouping reports and daily project status (default 05:00).",
+        ["Settings_GameGpuTitle"] = "Game GPU",
+        ["Settings_GameGpuDesc"] = "Sets the Windows graphics preference of every supported game at once (Settings → System → Display → Graphics). It applies on the main desktop and in the Child Session, whichever launcher starts the game, from the game's next start. “Let Windows decide” renders each desktop's game on the GPU that drives that desktop's screen, so no frames are copied between GPUs. Checked when the app starts and when you change this option; a game is found once Windows has a preference for it or is running at that moment.",
+        ["Settings_GameGpuUnchanged"] = "Don't change",
+        ["Settings_GameGpuAuto"] = "Let Windows decide",
+        ["Settings_GameGpuHigh"] = "High performance",
+        ["Settings_GameGpuPower"] = "Power saving",
+        ["Settings_GameGpuGames"] = "Applied to: {0}",
+        ["Settings_GameGpuNoGames"] = "No supported game found yet. Start the game, then reopen ok-manager or pick the option again.",
+        ["Settings_GameGpuApplied"] = "Game GPU set for {0} ({1}); it applies from the game's next start.",
+        ["Settings_GameGpuFailed"] = "Could not set the game GPU: {0}",
+        ["Settings_GameGpuConfirmTitle"] = "Change the game GPU?",
+        ["Settings_GameGpuConfirmMessage"] = "Every supported game will be set to “{0}” in Windows' graphics settings. This also applies when you play on the main desktop, from each game's next start. Choosing “Don't change” later does not undo it; change a game back in Settings → System → Display → Graphics.",
+        ["Settings_GameGpuConfirmBtn"] = "Change",
         ["Settings_ThemeTitle"] = "Theme",
         ["Settings_ThemeSubtitle"] = "Switch between Dark, Light, or System theme",
         ["Settings_ThemeSystem"] = "Follow System",

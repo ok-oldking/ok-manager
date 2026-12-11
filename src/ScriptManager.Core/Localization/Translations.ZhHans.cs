@@ -383,7 +383,7 @@ internal static partial class Translations
         ["Child_ShowPreviewBtn"] = "显示预览",
         ["Child_PreviewWindowTitle"] = "OK脚本管家 — Windows 子会话预览",
         ["Child_PreviewTitleShort"] = "子会话",
-        ["Child_PreviewDisplayGpu"] = "画面 {0}",
+        ["Child_PreviewDisplayGpu"] = "桌面 {0}",
         ["Child_PreviewGameGpu"] = "游戏 {0}",
         ["Child_PreviewFullScreen"] = "全屏",
         ["Child_PreviewSwitchWindow"] = "切换窗口",
@@ -504,6 +504,19 @@ internal static partial class Translations
         ["Settings_StuckThreshold"] = "多久无变化算卡住",
         ["Settings_DailyResetTitle"] = "每日刷新时间",
         ["Settings_DailyResetDesc"] = "按本机时间界定「今日」，用于运行报告按日分组及项目列表显示今日最近一次运行状态（默认每天 05:00 刷新）。",
+        ["Settings_GameGpuTitle"] = "游戏显卡",
+        ["Settings_GameGpuDesc"] = "一键设置所有已支持游戏的 Windows 图形首选项（设置 → 系统 → 屏幕 → 显示卡）。主桌面和子会话都生效，无论游戏由哪个启动器启动，下次启动游戏时生效。「让 Windows 决定」会让每个桌面的游戏使用驱动该桌面屏幕的显卡，避免画面在显卡之间复制。在应用启动和修改此选项时检查；Windows 已有该游戏的设置，或当时游戏正在运行，即可识别。",
+        ["Settings_GameGpuUnchanged"] = "不修改",
+        ["Settings_GameGpuAuto"] = "让 Windows 决定",
+        ["Settings_GameGpuHigh"] = "高性能",
+        ["Settings_GameGpuPower"] = "节能",
+        ["Settings_GameGpuGames"] = "已应用于：{0}",
+        ["Settings_GameGpuNoGames"] = "尚未找到已支持的游戏。启动游戏后，重新打开本程序或再次选择此选项即可。",
+        ["Settings_GameGpuApplied"] = "已设置游戏显卡：{0}（{1}），下次启动游戏时生效。",
+        ["Settings_GameGpuFailed"] = "设置游戏显卡失败：{0}",
+        ["Settings_GameGpuConfirmTitle"] = "修改游戏显卡？",
+        ["Settings_GameGpuConfirmMessage"] = "所有已支持的游戏都将在 Windows 图形设置中设为「{0}」，在主桌面玩游戏时同样生效，下次启动游戏时生效。之后改回「不修改」不会撤销此设置，可在 设置 → 系统 → 屏幕 → 显示卡 中单独改回。",
+        ["Settings_GameGpuConfirmBtn"] = "修改",
         ["Settings_ThemeTitle"] = "界面主题",
         ["Settings_ThemeSubtitle"] = "切换深色、浅色或跟随系统",
         ["Settings_ThemeSystem"] = "跟随系统",

@@ -459,6 +459,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
             return result;
         };
+        SettingsVm.GameGpuPreferenceChanged += _ => ApplyGameGpuPreference(userChanged: true);
+        SettingsVm.ConfirmGameGpuHandler = (title, message, confirmText) =>
+            ShowConfirmHandler?.Invoke(title, message, confirmText) ?? Task.FromResult(true);
+        ApplyGameGpuPreference(userChanged: false); // in the background: games whose setting Windows reset, new installs
         SettingsVm.DailyResetHourChanged += _ =>
         {
             _lastLogicalDate = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
@@ -548,6 +552,49 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 _ = RefreshChildEnvironmentAsync();
             });
         };
+    }
+
+    private int _gameGpuApplying;
+
+    /// <summary>
+    /// Writes the chosen game GPU into Windows' per-app preference of every supported game it can find. Runs in the
+    /// background when the app starts and when the user picks a GPU.
+    /// </summary>
+    private void ApplyGameGpuPreference(bool userChanged)
+    {
+        var mode = AppState.GameGpuPreference;
+        if (_disposed || !GameGpuPreferenceService.IsActive(mode)) return;
+        if (Interlocked.Exchange(ref _gameGpuApplying, 1) == 1) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var processes = CollectKnownGameWindows()
+                    .Select(g => g.Process)
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Select(p => p!);
+                var result = GameGpuPreferenceService.Apply(mode, processes);
+                foreach (var path in result.Changed)
+                    _logHub.LogInfo("system", Loc.Format("Settings_GameGpuApplied", Path.GetFileName(path), path), Loc.Get("Common_System"));
+                var status = result.Games.Count == 0
+                    ? Loc.Get("Settings_GameGpuNoGames")
+                    : Loc.Format("Settings_GameGpuGames", string.Join(", ", result.Games.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase)));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (string.Equals(AppState.GameGpuPreference, mode, StringComparison.Ordinal))
+                        SettingsVm.GameGpuStatus = status;
+                });
+            }
+            catch (Exception ex)
+            {
+                if (userChanged)
+                    _logHub.LogWarning("system", Loc.Format("Settings_GameGpuFailed", ex.Message), Loc.Get("Common_System"));
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _gameGpuApplying, 0);
+            }
+        });
     }
 
     private IReadOnlyList<GameWindowSpec> CollectKnownGameWindows()

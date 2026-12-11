@@ -80,6 +80,25 @@
                 </Grid>
             </Border>
 
+            <!-- 游戏显卡 -->
+            <Border Classes="card">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding [Settings_GameGpuTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                        <TextBlock Text="{Binding [Settings_GameGpuDesc], Source={x:Static loc:Loc.Instance}}"
+                                   Classes="muted" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding GameGpuStatus}"
+                                   IsVisible="{Binding GameGpuStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1"
+                              Width="240"
+                              VerticalAlignment="Center"
+                              ItemsSource="{Binding GameGpuOptions}"
+                              SelectedItem="{Binding SelectedGameGpu}" />
+                </Grid>
+            </Border>
+
             <!-- Mirror酱 CDK -->
             <Border Classes="card">
                 <StackPanel Spacing="12">
