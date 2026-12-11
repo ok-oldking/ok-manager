@@ -1679,6 +1679,10 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly Panel _gameMouseHost;
         private readonly Button _gameMouseButton;
         private readonly GameMouseCapture _gameMouse = new();
+        private readonly Panel _muteHost;
+        private readonly Button _muteButton;
+        private readonly ProcessAudioMuter _audioMuter = new(muted: true);
+        private bool _audioMuted = true;
         private readonly System.Windows.Forms.Timer _gameMouseTimer;
         private bool _gameMouseEnabled;
         private bool _altReleased;
@@ -1854,11 +1858,14 @@ public sealed class RdpChildSessionHost : IDisposable
             (_switcherHost, _switcherButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.WindowSwitcher));
             (_startHost, _startButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.Start));
             (_gameMouseHost, _gameMouseButton) = CreateBarButton(ToggleGameMouse);
+            (_muteHost, _muteButton) = CreateBarButton(ToggleAudioMuted);
+            _muteButton.Font = new Font("Segoe MDL2 Assets", 11f, FontStyle.Regular);
 
             // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
             _topBar.Controls.Add(_resolutionLabel);
             _topBar.Controls.Add(_titleLabel);
             _topBar.Controls.Add(_iconBox);
+            _topBar.Controls.Add(_muteHost);
             _topBar.Controls.Add(_gameMouseHost);
             _topBar.Controls.Add(_startHost);
             _topBar.Controls.Add(_switcherHost);
@@ -2224,7 +2231,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
             _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
-            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton) })
+            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton) })
             {
                 barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
@@ -2270,6 +2277,41 @@ public sealed class RdpChildSessionHost : IDisposable
             ShortcutRequested?.Invoke(shortcut);
             // Hand the keyboard to the session so the switcher or Start menu can be used right away.
             try { _axHost.Focus(); } catch { /* not connected yet */ }
+        }
+
+        private void ToggleAudioMuted()
+        {
+            _audioMuted = !_audioMuted;
+            ApplyAudioMute();
+            UpdateMuteButton();
+            DiagnosticLog?.Invoke(_audioMuted ? "已静音子会话。" : "已打开子会话声音。");
+        }
+
+        /// <summary>Muted when the user muted it, and always while the preview is hidden or not the active window.</summary>
+        private void ApplyAudioMute() => _audioMuter.SetMuted(_audioMuted || !_previewVisible || !_isActiveWindow);
+
+        private bool _isActiveWindow;
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            _isActiveWindow = true;
+            ApplyAudioMute();
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            _isActiveWindow = false;
+            ApplyAudioMute();
+        }
+
+        private void UpdateMuteButton()
+        {
+            // Segoe MDL2 Assets: E74F Mute, E767 Volume.
+            _muteButton.Text = _audioMuted ? "\uE74F" : "\uE767";
+            _muteButton.ForeColor = _audioMuted ? Color.FromArgb(160, 160, 170) : Color.FromArgb(240, 240, 245);
+            _barToolTip.SetToolTip(_muteButton, Loc.Get(_audioMuted ? "Child_PreviewUnmuteTip" : "Child_PreviewMuteTip"));
         }
 
         private void ToggleGameMouse()
@@ -2360,6 +2402,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _barToolTip.SetToolTip(_switcherButton, Loc.Get("Child_PreviewSwitchWindowTip"));
             _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
             UpdateGameMouseButton();
+            UpdateMuteButton();
             ApplyTopBarDpiLayout();
             _exitOverlay.UpdateLocalization();
             if (_isFullScreen && !_fullScreenBounds.IsEmpty)
@@ -2650,7 +2693,9 @@ public sealed class RdpChildSessionHost : IDisposable
                 adv.DisplayConnectionBar = false;
                 adv.RedirectDrives = false;
                 adv.RedirectPrinters = false;
-                adv.AudioRedirectionMode = 2; // Do not play audio
+                // Play the session's sound here; the preview's mute button mutes it through this process's
+                // volume (ProcessAudioMuter), which needs no reconnect, and it is muted while the preview is hidden.
+                adv.AudioRedirectionMode = 0;
             }
             catch (Exception ex)
             {
@@ -2837,6 +2882,7 @@ public sealed class RdpChildSessionHost : IDisposable
         public void SetPreviewVisible(bool visible)
         {
             _previewVisible = visible;
+            ApplyAudioMute();
             if (visible)
             {
                 RestoreNormalWindow();
@@ -3050,6 +3096,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 _gameMouseTimer.Stop();
                 _gameMouseTimer.Dispose();
                 _gameMouse.Dispose();
+                _audioMuter.Dispose();
                 if (!_exitOverlay.IsDisposed)
                 {
                     _exitOverlay.Dispose();

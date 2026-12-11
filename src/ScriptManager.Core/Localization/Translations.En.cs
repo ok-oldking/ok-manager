@@ -391,6 +391,8 @@ internal static partial class Translations
         ["Child_PreviewGameMouseOn"] = "Game mouse · Hold Alt to release mouse",
         ["Child_PreviewGameMouseOnTip"] = "Game mouse is on: while the session view has focus, mouse movement is sent to the session as a real mouse would, so game cameras can turn, and the cursor stays inside this window. Hold Alt to free the cursor. Click to turn off.",
         ["Child_PreviewGameMouseOffTip"] = "Turn on game mouse: lets mouse movement turn a game's camera in the Child Session. While the session view has focus the cursor stays inside this window; hold Alt to free it.",
+        ["Child_PreviewMuteTip"] = "Child Session sound is on. Click to mute (it is always muted while this window is hidden or not in front)",
+        ["Child_PreviewUnmuteTip"] = "Child Session sound is muted. Click to turn it on (it stays muted while this window is hidden or not in front)",
         ["Child_QuickStart"] = "Start",
         ["Child_QuickStartTip"] = "Start the Child Session and open its view",
         ["Child_QuickView"] = "View",

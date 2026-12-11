@@ -391,6 +391,8 @@ internal static partial class Translations
         ["Child_PreviewGameMouseOn"] = "遊戲滑鼠 · 按住 Alt 釋放滑鼠",
         ["Child_PreviewGameMouseOnTip"] = "遊戲滑鼠已開啟：子工作階段畫面處於焦點時，滑鼠移動會像真實滑鼠一樣傳送到子工作階段，遊戲可以轉動視角，滑鼠會被鎖定在此視窗內。按住 Alt 可暫時釋放滑鼠。點擊關閉。",
         ["Child_PreviewGameMouseOffTip"] = "開啟遊戲滑鼠：讓滑鼠移動能在子工作階段中轉動遊戲視角。子工作階段畫面處於焦點時滑鼠會被鎖定在此視窗內，按住 Alt 可暫時釋放。",
+        ["Child_PreviewMuteTip"] = "子工作階段聲音已開啟，點擊靜音（此視窗隱藏或不在前景時一律靜音）",
+        ["Child_PreviewUnmuteTip"] = "子工作階段已靜音，點擊開啟聲音（此視窗隱藏或不在前景時仍保持靜音）",
         ["Child_QuickStart"] = "啟動",
         ["Child_QuickStartTip"] = "啟動子工作階段並開啟畫面",
         ["Child_QuickView"] = "查看",
