@@ -870,7 +870,6 @@ public sealed class ChildSessionEnvironmentService
     internal const string DwmFrameIntervalValueName = "DWMFRAMEINTERVAL";
     internal const string AvcHardwareEncodeValueName = "AVCHardwareEncodePreferred";
     internal const string ImageQualityValueName = "ImageQuality";
-    internal const string Avc444ModeValueName = "AVC444ModePreferred";
 
     /// <summary>DWMFRAMEINTERVAL that lifts remote sessions from the default 30 fps to 60 fps.</summary>
     public const int DwmFrameInterval60Fps = 15;
@@ -915,9 +914,11 @@ public sealed class ChildSessionEnvironmentService
 
     /// <summary>
     /// Makes remote sessions encode video on the GPU (AVCHardwareEncodePreferred = 1) at high image quality
-    /// (ImageQuality = 2) with full color detail (AVC444ModePreferred = 1). At the defaults (Medium quality,
-    /// 4:2:0 color) games look blocky in motion and their UI text blurry, since a game redraws every frame and
-    /// the encoder never refines a still picture. A stricter quality the user chose (Lossless) is kept.
+    /// (ImageQuality = 2). At the default Medium quality games look blocky in motion, since a game redraws every
+    /// frame and the encoder never refines a still picture. A stricter quality the user chose (Lossless) is kept.
+    /// Full color detail (AVC444ModePreferred) is left as configured: it makes text sharper, but with some games
+    /// (Wuthering Waves) Windows drops GPU encoding under it and falls back to the CPU, which slows the whole
+    /// session to the encoder's pace (24 fps measured, against 60 without it).
     /// Returns what was changed; empty when all were already set. Takes effect at the Child Session's next
     /// logon. Needs administrator rights.
     /// </summary>
@@ -931,12 +932,6 @@ public sealed class ChildSessionEnvironmentService
         {
             key.SetValue(AvcHardwareEncodeValueName, 1, RegistryValueKind.DWord);
             changed.Add($"{AvcHardwareEncodeValueName}=1");
-        }
-
-        if (key.GetValue(Avc444ModeValueName) is not int avc444 || avc444 != 1)
-        {
-            key.SetValue(Avc444ModeValueName, 1, RegistryValueKind.DWord);
-            changed.Add($"{Avc444ModeValueName}=1");
         }
 
         if (!IsImageQualityAtLeastHigh(key.GetValue(ImageQualityValueName)))
