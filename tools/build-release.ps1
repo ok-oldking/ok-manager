@@ -1,7 +1,11 @@
 # Builds the OK-Manager release packages into dist\:
 #   OK-Manager-v<ver>-setup.exe   full installer (Inno Setup)
-#   OK-Manager-v<ver>-update.7z   update package: files changed since the previous release (needs -BaseManifest)
-#   OK-Manager-v<ver>-full.7z     the whole app; the updater's fallback and a portable copy
+#   OK-Manager-v<ver>-full.zip    the whole app, each file compressed on its own and app-files.json last: the
+#                                 updater reads just the changed files out of it with range requests (GitHub and
+#                                 Mirror酱), whatever version is installed
+#   OK-Manager-v<ver>-update.7z   files changed since the previous release (needs -BaseManifest); for installs up
+#                                 to v0.1.42, whose updater knows only the 7z packages
+#   OK-Manager-v<ver>-full.7z     the whole app as one solid 7z; their fallback, and a portable copy
 #   OK-Manager-v<ver>-files.json  file list with hashes; the next release diffs against it
 #   SHA256SUMS.txt
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 [-Version 1.2.3] [-BaseManifest prev-files.json] [-SkipSetup] [-SkipTests]
@@ -91,6 +95,37 @@ function New-7z([string]$archive, [string]$sourceDir) {
 $fullPackage = Join-Path $OutputDir "OK-Manager-$tag-full.7z"
 New-7z $fullPackage $publishDir
 Write-Host "Full package: $fullPackage" -ForegroundColor Green
+
+# Full zip: what an update reads from. Each entry is compressed on its own, so the updater can fetch just the
+# files that changed with HTTP range requests (a solid archive would force it to pull the whole stream).
+# Already-compressed files are stored as they are. app-files.json goes in last, right before the central
+# directory, so one range request at the end of the file gets the updater both the file list and the index.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$storedExtensions = @('.png', '.ico', '.webp', '.jpg', '.jpeg', '.zip', '.7z', '.gz', '.xz', '.woff', '.woff2')
+$zipPath = Join-Path $OutputDir "OK-Manager-$tag-full.zip"
+$manifestRelative = 'app-files.json'
+$entries = @(@($files | ForEach-Object { $_.path }) | Where-Object { $_ -ne $manifestRelative }) + $manifestRelative
+$zipStream = [System.IO.File]::Open($zipPath, [System.IO.FileMode]::Create)
+try {
+    $zip = New-Object System.IO.Compression.ZipArchive($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($relative in $entries) {
+            $source = Join-Path $publishDir ($relative -replace '/', '\')
+            $level = if ($storedExtensions -contains [System.IO.Path]::GetExtension($source).ToLowerInvariant()) {
+                [System.IO.Compression.CompressionLevel]::NoCompression
+            } else {
+                [System.IO.Compression.CompressionLevel]::Optimal
+            }
+            $entryStream = $zip.CreateEntry($relative, $level).Open()
+            try {
+                $sourceStream = [System.IO.File]::OpenRead($source)
+                try { $sourceStream.CopyTo($entryStream) } finally { $sourceStream.Dispose() }
+            } finally { $entryStream.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+} finally { $zipStream.Dispose() }
+Write-Host "Full zip: $zipPath ($($entries.Count) entries, $([math]::Round((Get-Item $zipPath).Length / 1MB, 1)) MB)" -ForegroundColor Green
 
 # Update package: only the files that differ from the previous release, plus the complete file list.
 # The .NET runtime and third-party libraries are identical between releases unless they are upgraded,

@@ -151,7 +151,8 @@ public partial class AboutViewModel : ViewModelBase
         var sourcePart = string.IsNullOrWhiteSpace(update.SourceLabel) ? string.Empty : $"{update.SourceLabel}, ";
         UpdateStatus = !update.CanApply
             ? Loc.Get("Settings_NoUpdatePackage")
-            : Loc.Format("Settings_UpdateFoundFmt", update.TagName, sourcePart, FormatSize(update.DownloadSize));
+            : Loc.Format(update.SizeIsUpperBound ? "Settings_UpdateFoundUpToFmt" : "Settings_UpdateFoundFmt",
+                update.TagName, sourcePart, FormatSize(update.DownloadSize));
         UpdateFound?.Invoke(update);
     }
 

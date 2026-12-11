@@ -275,10 +275,37 @@ public sealed class AppUpdateTests : IDisposable
         Assert.Equal("v0.1.6", update.TagName);
         Assert.Equal("Mirror酱", update.SourceLabel);
         Assert.Equal("- Mirror酱 更新", update.Notes);
-        Assert.NotNull(update.UpdatePackage);
-        Assert.Equal("https://mirrorchyan.com/api/resources/download/TOK", update.UpdatePackage!.Url);
-        Assert.Equal("abcdef", update.UpdatePackage.Sha256);
-        Assert.Equal(558670, update.UpdatePackage.Size);
+        // No update_type: Mirror酱 sent the release's full zip, which the updater reads a piece at a time.
+        Assert.Null(update.UpdatePackage);
+        Assert.NotNull(update.FullPackage);
+        Assert.True(update.FullPackage!.CanRangeRead);
+        Assert.True(update.SizeIsUpperBound);
+        Assert.Equal("https://mirrorchyan.com/api/resources/download/TOK", update.FullPackage.Url);
+        Assert.Equal("abcdef", update.FullPackage.Sha256);
+        Assert.Equal(558670, update.FullPackage.Size);
+    }
+
+    [Fact]
+    public async Task CheckForUpdate_TakesMirrorChyansIncrementalPackageAsAnUpdatePackage()
+    {
+        const string mirrorBody = """
+            {"code":0,"msg":"success","data":{"version_name":"v0.1.6","version_number":3,
+             "url":"https://mirrorchyan.com/api/resources/download/INC","sha256":"ABCDEF",
+             "update_type":"incremental","filesize":1234,"release_note":""}}
+            """;
+        using var mirrorHttp = new HttpClient(new FuncHandler(_ => JsonResponse(mirrorBody)));
+        using var gitHubHttp = new HttpClient(new FuncHandler(_ => throw new InvalidOperationException("no GitHub")));
+        using var mirror = new MirrorChyanService(() => "test-cdk", mirrorHttp);
+        using var gitHub = new GitHubReleaseService(gitHubHttp);
+        using var updater = new AppUpdateService(new AppPaths(_root), gitHub, mirror, gitHubHttp);
+
+        var update = await updater.CheckForUpdateAsync("0.1.4");
+
+        Assert.NotNull(update!.UpdatePackage);
+        Assert.Null(update.FullPackage);
+        Assert.False(update.UpdatePackage!.CanRangeRead);
+        Assert.False(update.SizeIsUpperBound);
+        Assert.Equal(1234, update.DownloadSize);
     }
 
     [Fact]
@@ -495,15 +522,216 @@ public sealed class AppUpdateTests : IDisposable
         Assert.NotNull(update);
         Assert.Equal("Mirror酱", update!.SourceLabel);
         Assert.StartsWith("v", update.TagName);
-        Assert.NotNull(update.UpdatePackage);
-        Assert.StartsWith("https://", update.UpdatePackage!.Url);
-        Assert.False(string.IsNullOrWhiteSpace(update.UpdatePackage.Sha256));
-        Assert.True(update.UpdatePackage.Size > 0);
+        // An incremental package for an old version, or the full zip: either way one package to fetch.
+        var package = update.UpdatePackage ?? update.FullPackage;
+        Assert.NotNull(package);
+        Assert.StartsWith("https://", package!.Url);
+        Assert.False(string.IsNullOrWhiteSpace(package.Sha256));
+        Assert.True(package.Size > 0);
         Assert.False(string.IsNullOrWhiteSpace(update.Notes));
 
         // Passing the latest version back should report already up to date (null).
         var upToDate = await updater.CheckForUpdateAsync(update.Version);
         Assert.Null(upToDate);
+    }
+
+    /// <summary>A full zip the way tools/build-release.ps1 builds one: entries compressed one by one, app-files.json last.</summary>
+    private static byte[] BuildFullZip(Dictionary<string, string> files, string version)
+    {
+        var manifest = new AppFileManifest
+        {
+            Version = version,
+            Files = files.Select(f => new AppFileEntry
+            {
+                Path = f.Key,
+                Size = Encoding.UTF8.GetByteCount(f.Value),
+                Sha256 = Sha256Of(f.Value)
+            }).ToList()
+        };
+        using var buffer = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in files.Append(new(AppUpdateService.FileManifestName, JsonSerializer.Serialize(manifest))))
+            {
+                using var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal).Open();
+                entry.Write(Encoding.UTF8.GetBytes(content));
+            }
+        }
+        return buffer.ToArray();
+    }
+
+    private static string Sha256Of(string text)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    /// <summary>Installs <paramref name="files"/> into the app folder with a file list, as an install has.</summary>
+    private void Install(Dictionary<string, string> files)
+    {
+        foreach (var (name, content) in files) Write(_app, name, content);
+        var manifest = new AppFileManifest
+        {
+            Version = "1.0.0",
+            Files = files.Select(f => new AppFileEntry { Path = f.Key, Size = f.Value.Length, Sha256 = Sha256Of(f.Value) }).ToList()
+        };
+        File.WriteAllText(Path.Combine(_app, AppUpdateService.FileManifestName), JsonSerializer.Serialize(manifest));
+    }
+
+    /// <summary>Serves <paramref name="body"/>, answering Range requests the way GitHub's download CDN does (or not).</summary>
+    private static HttpResponseMessage Serve(HttpRequestMessage request, byte[] body, bool ranges, List<string> log)
+    {
+        var range = request.Headers.Range?.Ranges.FirstOrDefault();
+        log.Add(range is null ? "whole" : $"{range.From}-{range.To}");
+        if (!ranges || range?.From is not { } from)
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+        var to = Math.Min(range.To ?? body.Length - 1, body.Length - 1);
+        var response = new HttpResponseMessage(HttpStatusCode.PartialContent)
+        {
+            Content = new ByteArrayContent(body[(int)from..(int)(to + 1)])
+        };
+        response.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, body.Length);
+        return response;
+    }
+
+    private static readonly Dictionary<string, string> OldFiles = new()
+    {
+        ["ScriptManager.App.exe"] = "app v1",
+        ["agent/ScriptManager.Agent.exe"] = "agent v1",
+        ["runtime/big.dll"] = new string('r', 200_000),
+        ["dropped.dll"] = "gone in v2"
+    };
+
+    private static readonly Dictionary<string, string> NewFiles = new()
+    {
+        ["ScriptManager.App.exe"] = "app v2",
+        ["agent/ScriptManager.Agent.exe"] = "agent v1",
+        ["runtime/big.dll"] = new string('r', 200_000),
+        ["added.dll"] = "new in v2"
+    };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DownloadAsync_ReadsOnlyTheChangedFilesOutOfTheFullZip_OrAllOfItWithoutRanges(bool serverDoesRanges)
+    {
+        Install(OldFiles);
+        var zip = BuildFullZip(NewFiles, "2.0.0");
+        var requests = new List<string>();
+        using var http = new HttpClient(new FuncHandler(req => Serve(req, zip, serverDoesRanges, requests)));
+        using var gitHub = new GitHubReleaseService(http);
+        using var updater = new AppUpdateService(new AppPaths(_root), gitHub, httpClient: http);
+        var logs = new List<string>();
+        updater.Log = logs.Add;
+
+        var update = new AppUpdateInfo
+        {
+            Version = "2.0.0",
+            TagName = "v2.0.0",
+            SourceLabel = "GitHub",
+            FullPackage = new AppUpdatePackage("OK-Manager-v2.0.0-full.zip", "https://example.invalid/full.zip", zip.Length, null, CanRangeRead: true)
+        };
+        var payload = await updater.DownloadAsync(update, _app);
+        AppUpdateService.ApplyUpdate(payload, _app);
+
+        Assert.Equal("app v2", File.ReadAllText(Path.Combine(_app, "ScriptManager.App.exe")));
+        Assert.Equal("new in v2", File.ReadAllText(Path.Combine(_app, "added.dll")));
+        Assert.False(File.Exists(Path.Combine(_app, "dropped.dll")));
+        Assert.Equal(200_000, new FileInfo(Path.Combine(_app, "runtime", "big.dll")).Length);
+        if (serverDoesRanges)
+        {
+            // Open (0-0), the index at the end, then the changed files: never the whole package.
+            Assert.DoesNotContain("whole", requests);
+            Assert.False(Directory.Exists(Path.Combine(payload, "runtime")));
+            Assert.Contains(logs, l => l.Contains("2/4"));
+        }
+        else
+        {
+            Assert.Contains("whole", requests);
+            Assert.Contains(logs, l => l.Contains("full.zip"));
+        }
+    }
+
+    [Fact]
+    public async Task DownloadAsync_FallsBackToGitHub_WhenMirrorChyansIncrementalPackageIsForAnotherVersion()
+    {
+        Install(OldFiles);
+        // Mirror酱 built this package against the files of v1 as released, but this install's big.dll differs
+        // (say, a hand-replaced file), so the package alone would not give the new version.
+        File.WriteAllText(Path.Combine(_app, "runtime", "big.dll"), "a different build");
+        var fullZip = BuildFullZip(NewFiles, "2.0.0");
+        var incrementalWithFullList = RebuildWithManifest(new() { ["ScriptManager.App.exe"] = "app v2", ["changes.json"] = "{}" }, NewFiles);
+
+        var requests = new List<string>();
+        const string release = """
+            {"tag_name":"v2.0.0","name":"v2.0.0","html_url":"https://github.com/x/y","prerelease":false,"draft":false,
+             "assets":[{"name":"OK-Manager-v2.0.0-full.zip","browser_download_url":"https://github.com/dl/full.zip","size":1}]}
+            """;
+        using var http = new HttpClient(new FuncHandler(req => req.RequestUri!.AbsoluteUri switch
+        {
+            var u when u.Contains("/releases") => JsonResponse(release),
+            var u when u.Contains("mirror") => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(incrementalWithFullList) },
+            _ => Serve(req, fullZip, ranges: true, requests)
+        }));
+        using var gitHub = new GitHubReleaseService(http);
+        using var updater = new AppUpdateService(new AppPaths(_root), gitHub, httpClient: http);
+
+        var update = new AppUpdateInfo
+        {
+            Version = "2.0.0",
+            TagName = "v2.0.0",
+            SourceLabel = "Mirror酱",
+            UpdatePackage = new AppUpdatePackage("OK-Manager-v2.0.0-mirror-update.zip", "https://mirror.invalid/inc", incrementalWithFullList.Length, null)
+        };
+        var payload = await updater.DownloadAsync(update, _app);
+        AppUpdateService.ApplyUpdate(payload, _app);
+
+        Assert.Equal(new string('r', 200_000), File.ReadAllText(Path.Combine(_app, "runtime", "big.dll")));
+        Assert.Equal("app v2", File.ReadAllText(Path.Combine(_app, "ScriptManager.App.exe")));
+        Assert.DoesNotContain("whole", requests);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_AppliesMirrorChyansIncrementalPackage_WithoutItsChangesJson()
+    {
+        Install(OldFiles);
+        var incremental = RebuildWithManifest(
+            new() { ["ScriptManager.App.exe"] = "app v2", ["added.dll"] = "new in v2", ["changes.json"] = "{\"deleted\":[\"dropped.dll\"]}" },
+            NewFiles);
+        using var http = new HttpClient(new FuncHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(incremental) }));
+        using var gitHub = new GitHubReleaseService(http);
+        using var updater = new AppUpdateService(new AppPaths(_root), gitHub, httpClient: http);
+
+        var update = new AppUpdateInfo
+        {
+            Version = "2.0.0",
+            TagName = "v2.0.0",
+            SourceLabel = "Mirror酱",
+            UpdatePackage = new AppUpdatePackage("OK-Manager-v2.0.0-mirror-update.zip", "https://mirror.invalid/inc", incremental.Length, null)
+        };
+        var payload = await updater.DownloadAsync(update, _app);
+        AppUpdateService.ApplyUpdate(payload, _app);
+
+        Assert.Equal("app v2", File.ReadAllText(Path.Combine(_app, "ScriptManager.App.exe")));
+        Assert.False(File.Exists(Path.Combine(_app, "dropped.dll")));
+        Assert.False(File.Exists(Path.Combine(_app, "changes.json")));
+    }
+
+    /// <summary>A package holding <paramref name="files"/> and the file list of the whole of <paramref name="version"/>.</summary>
+    private static byte[] RebuildWithManifest(Dictionary<string, string> files, Dictionary<string, string> version)
+    {
+        var manifest = new AppFileManifest
+        {
+            Version = "2.0.0",
+            Files = version.Select(f => new AppFileEntry { Path = f.Key, Size = Encoding.UTF8.GetByteCount(f.Value), Sha256 = Sha256Of(f.Value) }).ToList()
+        };
+        using var buffer = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in files.Append(new(AppUpdateService.FileManifestName, JsonSerializer.Serialize(manifest))))
+            {
+                using var entry = zip.CreateEntry(name).Open();
+                entry.Write(Encoding.UTF8.GetBytes(content));
+            }
+        }
+        return buffer.ToArray();
     }
 
     private static HttpResponseMessage JsonResponse(string body, HttpStatusCode status = HttpStatusCode.OK)
