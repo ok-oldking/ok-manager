@@ -73,4 +73,27 @@ public sealed class MaaInstanceTests : IDisposable
             MaaInstanceService.AppendInstanceArgument("--autostart --quit-after-run ", "日常 任务"));
         Assert.Equal("-i \"a\\\"b\"", MaaInstanceService.AppendInstanceArgument(null, "a\"b"));
     }
+
+    [Theory]
+    [InlineData("\"autoStartInstanceId\": \"b2\"", null)]       // MXU runs its own auto-run instance
+    [InlineData("\"autoStartInstanceId\": \"\"", "日常任务")]       // none chosen: MXU would run nothing (#50)
+    [InlineData("\"autoStartInstanceId\": \"gone\"", "日常任务")]   // chosen instance was deleted
+    [InlineData("\"theme\": \"dark\"", "日常任务")]
+    public void Mxu_ResolveDefaultInstance_FallsBackToTheFirstInstance(string settings, string? expected)
+    {
+        var config = Path.Combine(_root, "config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(Path.Combine(config, "mxu-MaaEnd.json"), $$"""
+            {
+              "instances": [ { "id": "a1", "name": "日常任务" }, { "id": "b2", "name": "全套日常" } ],
+              "settings": { {{settings}} }
+            }
+            """);
+
+        Assert.Equal(expected, MaaInstanceService.ResolveDefaultInstance(_root));
+    }
+
+    [Fact]
+    public void ResolveDefaultInstance_WithoutMxuConfig_LeavesItToTheLauncher()
+        => Assert.Null(MaaInstanceService.ResolveDefaultInstance(_root));
 }

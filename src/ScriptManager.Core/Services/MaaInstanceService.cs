@@ -38,6 +38,62 @@ public static class MaaInstanceService
         return names;
     }
 
+    /// <summary>
+    /// The instance to run when the queue item uses the launcher's default, or null to leave it to the launcher.
+    /// MXU's <c>--autostart</c> without <c>-i</c> runs only the instance chosen as its auto-run one
+    /// (<c>settings.autoStartInstanceId</c>); with none chosen it opens, runs nothing and never exits, so the queue
+    /// waited forever (#50). Then the first saved instance is run instead. MFAAvalonia is left as it is.
+    /// </summary>
+    public static string? ResolveDefaultInstance(string installDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(installDirectory)) return null;
+        var configDir = Path.Combine(installDirectory, "config");
+        if (!Directory.Exists(configDir)) return null;
+
+        try
+        {
+            var files = Directory.EnumerateFiles(configDir, "mxu*.json", SearchOption.TopDirectoryOnly)
+                .Where(f =>
+                {
+                    var name = Path.GetFileNameWithoutExtension(f);
+                    return (name.Equals("mxu", StringComparison.OrdinalIgnoreCase) || name.StartsWith("mxu-", StringComparison.OrdinalIgnoreCase))
+                           && !name.Contains("-unsaved-", StringComparison.OrdinalIgnoreCase);
+                })
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in files)
+            {
+                using var doc = TryParse(file);
+                if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object) continue;
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("instances", out var instances) || instances.ValueKind != JsonValueKind.Array) continue;
+
+                var saved = instances.EnumerateArray()
+                    .Where(i => i.ValueKind == JsonValueKind.Object)
+                    .Select(i => (
+                        Id: i.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null,
+                        Name: i.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()?.Trim() : null))
+                    .Where(i => !string.IsNullOrWhiteSpace(i.Name))
+                    .ToList();
+                if (saved.Count == 0) continue;
+
+                var autoStartId = root.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Object &&
+                                  settings.TryGetProperty("autoStartInstanceId", out var a) && a.ValueKind == JsonValueKind.String
+                    ? a.GetString()
+                    : null;
+                if (!string.IsNullOrWhiteSpace(autoStartId) && saved.Any(i => string.Equals(i.Id, autoStartId, StringComparison.Ordinal)))
+                    return null;
+
+                return saved[0].Name;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Unreadable config: leave it to the launcher.
+        }
+        return null;
+    }
+
     /// <summary>Adds <c>-i "name"</c> to the queue arguments.</summary>
     public static string AppendInstanceArgument(string? arguments, string instanceName)
     {

@@ -1124,6 +1124,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
                 var task = script.QueueTask;
                 var instance = script.QueueInstance;
+                if (task is null && instance is null && MaaInstanceService.SupportsInstances(script.Manifest) &&
+                    MaaInstanceService.ResolveDefaultInstance(script.InstallDirectory) is { } fallbackInstance)
+                {
+                    // MXU with no auto-run instance chosen would open and run nothing (#50).
+                    _logHub.LogWarning(script.Id,
+                        $"MXU 中没有设置「启动后自动执行的实例」，本次运行第一个实例「{fallbackInstance}」。可在队列中为该项目选择要运行的实例。", "队列");
+                    instance = fallbackInstance;
+                }
                 var resize = script.QueueResize;
                 var taskText = task is not null
                     ? resize is null ? Loc.Format("Main_QueueTaskPart", task.ClassName) : Loc.Format("Main_QueueTaskResizePart", task.ClassName, resize)
