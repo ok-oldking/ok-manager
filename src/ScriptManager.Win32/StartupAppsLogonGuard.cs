@@ -28,6 +28,58 @@ public sealed class StartupAppsLogonGuard : IDisposable
 
     public sealed record Override(RegistryHive Hive, string Path, string Name, object Value);
 
+    /// <summary>
+    /// How long after this desktop's logon to keep the guard off. The settings it changes are account-wide, so a
+    /// child session logged on right after Windows starts (OK-Manager auto-start with a Child Session project first)
+    /// also stopped the main desktop's own startup apps, which Explorer had not launched yet (#48).
+    /// </summary>
+    public static readonly TimeSpan MainDesktopStartupGrace = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// How long to wait before the guard may be applied: what is left of <see cref="MainDesktopStartupGrace"/> since
+    /// <paramref name="desktopStartedAt"/> (this session's shell start), or zero.
+    /// </summary>
+    public static TimeSpan TimeUntilMainDesktopStartupDone(DateTime desktopStartedAt, DateTime now)
+    {
+        var remaining = MainDesktopStartupGrace - (now - desktopStartedAt);
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// When this desktop's shell started: the oldest explorer.exe of the current session, or the system boot time
+    /// when there is none (or it cannot be read).
+    /// </summary>
+    public static DateTime GetMainDesktopStartedAt()
+    {
+        var bootTime = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        try
+        {
+            var sessionId = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+            DateTime? oldest = null;
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.SessionId != sessionId) continue;
+                        var start = process.StartTime;
+                        if (oldest is null || start < oldest) oldest = start;
+                    }
+                    catch
+                    {
+                        // Exited or access denied: skip it.
+                    }
+                }
+            }
+            return oldest ?? bootTime;
+        }
+        catch
+        {
+            return bootTime;
+        }
+    }
+
     /// <summary>Selected tasks that could not be disabled.</summary>
     public IReadOnlyList<string> FailedTasks => _failedTasks;
 

@@ -395,6 +395,17 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             // locked-username prompt with no timeout) before suppressing startup apps.
             var credential = await _rdpHost.EnsureLoopbackCredentialAsync(cancellationToken).ConfigureAwait(false);
 
+            // The guard below is account-wide: right after Windows starts it would also stop the main desktop's
+            // startup apps, which Explorer launches only during the first minutes (#48). Let them start first.
+            var startupWait = StartupAppsLogonGuard.TimeUntilMainDesktopStartupDone(
+                StartupAppsLogonGuard.GetMainDesktopStartedAt(), DateTime.Now);
+            if (startupWait > TimeSpan.Zero)
+            {
+                _logs.LogInfo("child-session",
+                    $"Windows 刚启动，等待 {Math.Ceiling(startupWait.TotalSeconds):0} 秒让主桌面的开机启动项先运行，再登录子会话。", "子会话");
+                await Task.Delay(startupWait, cancellationToken).ConfigureAwait(false);
+            }
+
             // Suppress startup apps (Run keys and Startup folders) while the child session's explorer.exe
             // initializes. The guard restores the settings itself after HoldDuration or on disconnect/exit.
             _startupGuard?.Dispose();

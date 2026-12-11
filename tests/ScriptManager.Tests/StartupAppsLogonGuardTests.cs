@@ -120,5 +120,17 @@ public sealed class StartupAppsLogonGuardTests : IDisposable
         Assert.True(SpinWait.SpinUntil(() => Read("value") is null, TimeSpan.FromSeconds(5)));
     }
 
+    [Theory]
+    [InlineData(0, 180)]      // just logged on: wait the whole grace period (#48)
+    [InlineData(60, 120)]
+    [InlineData(180, 0)]
+    [InlineData(3600, 0)]     // logged on long ago: no wait
+    public void TimeUntilMainDesktopStartupDone_WaitsOnlyRightAfterLogon(int secondsSinceLogon, int expectedSeconds)
+    {
+        var now = new DateTime(2026, 12, 11, 8, 0, 0);
+        var wait = StartupAppsLogonGuard.TimeUntilMainDesktopStartupDone(now.AddSeconds(-secondsSinceLogon), now);
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), wait);
+    }
+
     public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
 }
