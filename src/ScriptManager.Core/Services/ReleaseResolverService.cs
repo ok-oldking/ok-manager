@@ -66,6 +66,25 @@ public sealed class ReleaseResolverService
     }
 
     /// <summary>
+    /// Whether the version an install reports on disk (<see cref="TryReadLocalInstalledVersion"/>) should replace
+    /// the recorded <paramref name="recordedVersion"/>. Apps that update themselves only move forward, so an older
+    /// on-disk version is stale, not a downgrade: OK-NTE packages from v1.5.19 on keep the previous version in
+    /// app.json, and adopting it offered the same 380 MB update again after every install (#45). Versions that do
+    /// not parse (commit hashes) are adopted whenever they differ, as before.
+    /// </summary>
+    public static bool ShouldAdoptLocalVersion(string? recordedVersion, string localVersion)
+    {
+        if (string.IsNullOrWhiteSpace(localVersion)) return false;
+        if (string.IsNullOrWhiteSpace(recordedVersion)) return true;
+        if (string.Equals(localVersion, recordedVersion, StringComparison.Ordinal)) return false;
+
+        var compare = AppUpdateService.CompareVersions(localVersion, recordedVersion);
+        var bothParse = AppUpdateService.CompareVersions(localVersion, null) > 0
+                        && AppUpdateService.CompareVersions(recordedVersion, null) > 0;
+        return !bothParse || compare > 0;
+    }
+
+    /// <summary>
     /// The version of an MAA install as its own files report it. MAA updates itself, so the version
     /// recorded when OK-Manager installed it goes stale. MAA.dll (the WPF GUI assembly) carries the
     /// full release tag as its product version; MAA.exe is a native stub with only the numeric part.

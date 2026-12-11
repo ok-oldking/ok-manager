@@ -639,7 +639,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             // version recorded at install time stale and would offer an update already applied.
             if (item.IsInstalled &&
                 _releaseService.TryReadLocalInstalledVersion(item.Manifest) is { } localVersion &&
-                !string.Equals(localVersion, item.InstalledVersion, StringComparison.Ordinal))
+                ReleaseResolverService.ShouldAdoptLocalVersion(item.InstalledVersion, localVersion))
             {
                 item.InstalledVersion = localVersion;
                 await ScriptsVm.SaveScriptStateAsync(item);

@@ -261,6 +261,16 @@ public sealed class ProjectSourceTests : IDisposable
         Assert.Equal(DownloadSourceType.Local, local.Source.Type);
     }
 
+    [Theory]
+    [InlineData(null, "v1.5.18", true)]
+    [InlineData("v1.5.18", "v1.5.18", false)]
+    [InlineData("v1.5.18", "v1.5.19", true)]    // the app updated itself
+    [InlineData("v1.5.19", "v1.5.18", false)]   // stale app.json after a package install (#45)
+    [InlineData("main@abc123", "main@def456", true)]
+    [InlineData("v1.5.19", "", false)]
+    public void ShouldAdoptLocalVersion_OnlyMovesForward(string? recorded, string local, bool expected)
+        => Assert.Equal(expected, ReleaseResolverService.ShouldAdoptLocalVersion(recorded, local));
+
     public void Dispose()
     {
         try { Directory.Delete(_tempRoot, recursive: true); } catch { }
