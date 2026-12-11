@@ -32,6 +32,7 @@ public sealed class RdpChildSessionHost : IDisposable
     private readonly ManualResetEventSlim _formReady = new(false);
     private bool _disposed;
     private bool _isDisconnecting;
+    private volatile bool _gameMouseAgentReady;
 
     public ChildSessionConnectionState State { get; private set; } = ChildSessionConnectionState.Disconnected;
 
@@ -48,6 +49,19 @@ public sealed class RdpChildSessionHost : IDisposable
 
     /// <summary>The preview's Switch window / Start button was clicked (see <see cref="ChildSessionShortcuts"/>).</summary>
     public event Action<string>? ShortcutRequested;
+
+    /// <summary>Game mouse mode read relative mouse movement for the agent to replay in the session (raised on the preview's UI thread).</summary>
+    public event Action<int, int>? GameMouseMoved;
+
+    /// <summary>Tells the preview whether an agent can replay game mouse movement; without one the cursor is never locked.</summary>
+    public void SetGameMouseAgentReady(bool ready)
+    {
+        _gameMouseAgentReady = ready;
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.SetGameMouseAgentReady(ready)); }
+        catch { /* the form is closing */ }
+    }
 
     public sealed record RdpLoopbackCredential(
         string UserName,
@@ -255,6 +269,8 @@ public sealed class RdpChildSessionHost : IDisposable
                 UpdateState(ChildSessionConnectionState.Error, $"RDP 严重错误（错误码 {code}）。");
             };
             _form.ShortcutRequested += shortcut => ShortcutRequested?.Invoke(shortcut);
+            _form.GameMouseMoved += (dx, dy) => GameMouseMoved?.Invoke(dx, dy);
+            _form.SetGameMouseAgentReady(_gameMouseAgentReady);
             _form.UserHidPreview += () =>
             {
                 IsPreviewVisible = false;
@@ -1660,6 +1676,13 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly Button _switcherButton;
         private readonly Panel _startHost;
         private readonly Button _startButton;
+        private readonly Panel _gameMouseHost;
+        private readonly Button _gameMouseButton;
+        private readonly GameMouseCapture _gameMouse = new();
+        private readonly System.Windows.Forms.Timer _gameMouseTimer;
+        private bool _gameMouseEnabled;
+        private bool _altReleased;
+        private bool _gameMouseAgentReady;
         private readonly ToolTip _barToolTip = new();
         private readonly CaptionButton _minimizeButton;
         private readonly CaptionButton _maximizeButton;
@@ -1693,6 +1716,12 @@ public sealed class RdpChildSessionHost : IDisposable
 
         /// <summary>A title-bar shortcut button was clicked (see <see cref="ChildSessionShortcuts"/>).</summary>
         public event Action<string>? ShortcutRequested;
+
+        /// <summary>Relative mouse movement read in game mouse mode, for the agent to replay in the session.</summary>
+        public event Action<int, int>? GameMouseMoved;
+
+        /// <summary>Whether an agent is connected to replay game mouse movement.</summary>
+        public void SetGameMouseAgentReady(bool ready) => _gameMouseAgentReady = ready;
 
         public RdpHostForm(string clsid)
         {
@@ -1824,11 +1853,13 @@ public sealed class RdpChildSessionHost : IDisposable
             // Alt+Tab and the Windows key stay on the main desktop, so these press them inside the Child Session.
             (_switcherHost, _switcherButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.WindowSwitcher));
             (_startHost, _startButton) = CreateBarButton(() => RequestShortcut(ChildSessionShortcuts.Start));
+            (_gameMouseHost, _gameMouseButton) = CreateBarButton(ToggleGameMouse);
 
             // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
             _topBar.Controls.Add(_resolutionLabel);
             _topBar.Controls.Add(_titleLabel);
             _topBar.Controls.Add(_iconBox);
+            _topBar.Controls.Add(_gameMouseHost);
             _topBar.Controls.Add(_startHost);
             _topBar.Controls.Add(_switcherHost);
             _topBar.Controls.Add(_fullScreenHost);
@@ -1855,6 +1886,11 @@ public sealed class RdpChildSessionHost : IDisposable
 
             _fullScreenHoverTimer = new System.Windows.Forms.Timer { Interval = 60 };
             _fullScreenHoverTimer.Tick += (_, _) => UpdateFullScreenExitOverlay();
+
+            _gameMouse.MouseMoved += (dx, dy) => GameMouseMoved?.Invoke(dx, dy);
+            _gameMouse.DiagnosticLog += message => DiagnosticLog?.Invoke(message);
+            _gameMouseTimer = new System.Windows.Forms.Timer { Interval = 10 };
+            _gameMouseTimer.Tick += (_, _) => UpdateGameMouseCapture();
 
             UpdatePreviewLocalization();
             Loc.LanguageChanged += OnLanguageChanged;
@@ -2188,7 +2224,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
             _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
-            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton) })
+            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton) })
             {
                 barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
@@ -2236,6 +2272,83 @@ public sealed class RdpChildSessionHost : IDisposable
             try { _axHost.Focus(); } catch { /* not connected yet */ }
         }
 
+        private void ToggleGameMouse()
+        {
+            _gameMouseEnabled = !_gameMouseEnabled;
+            _altReleased = false;
+            if (_gameMouseEnabled)
+            {
+                _gameMouseTimer.Start();
+                // Hand the mouse to the session right away, the same as clicking into it.
+                try { _axHost.Focus(); } catch { /* not connected yet */ }
+            }
+            else
+            {
+                _gameMouseTimer.Stop();
+                _gameMouse.Release();
+            }
+            UpdateGameMouseButton();
+            DiagnosticLog?.Invoke(_gameMouseEnabled ? "已开启游戏鼠标模式。" : "已关闭游戏鼠标模式。");
+        }
+
+        /// <summary>
+        /// Locks the mouse while game mouse mode is on, an agent is connected and the session view has keyboard focus.
+        /// Holding Alt releases the cursor, centred in the view, until Alt is let go.
+        /// </summary>
+        private void UpdateGameMouseCapture()
+        {
+            const int VK_MENU = 0x12;
+            var focused = _gameMouseEnabled
+                          && _gameMouseAgentReady
+                          && _previewVisible
+                          && Visible
+                          && WindowState != FormWindowState.Minimized
+                          && GetForegroundWindow() == Handle
+                          && IsSessionViewFocused();
+            if (!focused)
+            {
+                _altReleased = false;
+                _gameMouse.Update(false, Rectangle.Empty);
+                return;
+            }
+
+            if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
+            {
+                if (!_altReleased)
+                {
+                    _altReleased = true;
+                    _gameMouse.Release(centerCursor: true);
+                }
+                return;
+            }
+            _altReleased = false;
+
+            var bounds = Rectangle.Intersect(
+                _axHost.RectangleToScreen(_axHost.ClientRectangle),
+                _viewportHost.RectangleToScreen(_viewportHost.ClientRectangle));
+            _gameMouse.Update(true, bounds);
+        }
+
+        private bool IsSessionViewFocused()
+        {
+            if (_axHost is null || _axHost.IsDisposed || !_axHost.IsHandleCreated)
+                return false;
+            var focus = GetFocus();
+            return focus != IntPtr.Zero && (focus == _axHost.Handle || IsChild(_axHost.Handle, focus));
+        }
+
+        private void UpdateGameMouseButton()
+        {
+            _gameMouseButton.Text = _gameMouseEnabled
+                ? $"◉  {Loc.Get("Child_PreviewGameMouseOn")}"
+                : $"○  {Loc.Get("Child_PreviewGameMouse")}";
+            _gameMouseButton.BackColor = _gameMouseEnabled ? Color.FromArgb(0, 95, 184) : Color.FromArgb(42, 42, 48);
+            _gameMouseButton.FlatAppearance.MouseOverBackColor = _gameMouseEnabled ? Color.FromArgb(16, 110, 200) : Color.FromArgb(62, 62, 70);
+            _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_gameMouseEnabled ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
+            // The label changes width; re-lay out the title bar.
+            if (_topBar is not null) ApplyTopBarDpiLayout();
+        }
+
         private void UpdatePreviewLocalization()
         {
             var title = Loc.Get("Child_PreviewWindowTitle");
@@ -2246,6 +2359,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _startButton.Text = $"⊞  {Loc.Get("Child_PreviewStart")}";
             _barToolTip.SetToolTip(_switcherButton, Loc.Get("Child_PreviewSwitchWindowTip"));
             _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
+            UpdateGameMouseButton();
             ApplyTopBarDpiLayout();
             _exitOverlay.UpdateLocalization();
             if (_isFullScreen && !_fullScreenBounds.IsEmpty)
@@ -2933,6 +3047,9 @@ public sealed class RdpChildSessionHost : IDisposable
                 _iconImage?.Dispose();
                 _fullScreenHoverTimer.Stop();
                 _fullScreenHoverTimer.Dispose();
+                _gameMouseTimer.Stop();
+                _gameMouseTimer.Dispose();
+                _gameMouse.Dispose();
                 if (!_exitOverlay.IsDisposed)
                 {
                     _exitOverlay.Dispose();
@@ -2944,6 +3061,12 @@ public sealed class RdpChildSessionHost : IDisposable
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetFocus();
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT

@@ -238,6 +238,60 @@ public sealed class ChildSessionPipeHost : IDisposable
         return true;
     }
 
+    private long _pendingMouseX;
+    private long _pendingMouseY;
+    private int _mouseSendRunning;
+
+    /// <summary>
+    /// Queues a relative mouse move for the agent (game mouse mode). Never blocks: moves queued while one is being
+    /// written are added up and sent as one, so a slow pipe cannot build a backlog. Dropped when no agent is connected.
+    /// </summary>
+    public void QueueMouseMove(int deltaX, int deltaY)
+    {
+        if (!IsAgentConnected || (deltaX == 0 && deltaY == 0)) return;
+        Interlocked.Add(ref _pendingMouseX, deltaX);
+        Interlocked.Add(ref _pendingMouseY, deltaY);
+        if (Interlocked.Exchange(ref _mouseSendRunning, 1) == 0)
+            _ = Task.Run(SendQueuedMouseMovesAsync);
+    }
+
+    private async Task SendQueuedMouseMovesAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                var x = Interlocked.Exchange(ref _pendingMouseX, 0);
+                var y = Interlocked.Exchange(ref _pendingMouseY, 0);
+                if (x == 0 && y == 0)
+                {
+                    Volatile.Write(ref _mouseSendRunning, 0);
+                    // A move queued between the read and the reset would otherwise wait for the next one.
+                    if ((Interlocked.Read(ref _pendingMouseX) == 0 && Interlocked.Read(ref _pendingMouseY) == 0)
+                        || Interlocked.Exchange(ref _mouseSendRunning, 1) != 0)
+                        return;
+                    continue;
+                }
+
+                if (!IsAgentConnected) break;
+                await SendAsync(new AgentMessage
+                {
+                    Type = AgentMessageType.MouseMove,
+                    MouseDeltaX = (int)Math.Clamp(x, int.MinValue, int.MaxValue),
+                    MouseDeltaY = (int)Math.Clamp(y, int.MinValue, int.MaxValue)
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // The pipe closed; the moves are dropped.
+        }
+
+        Interlocked.Exchange(ref _pendingMouseX, 0);
+        Interlocked.Exchange(ref _pendingMouseY, 0);
+        Volatile.Write(ref _mouseSendRunning, 0);
+    }
+
     private async Task SendAsync(AgentMessage message, CancellationToken cancellationToken)
     {
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);

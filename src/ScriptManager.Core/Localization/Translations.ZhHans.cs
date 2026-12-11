@@ -387,6 +387,10 @@ internal static partial class Translations
         ["Child_PreviewSwitchWindowTip"] = "在子会话中打开窗口切换器（Alt+Tab 只作用于你自己的桌面），点击窗口即可切换",
         ["Child_PreviewStart"] = "开始",
         ["Child_PreviewStartTip"] = "在子会话中按下 Win 键，打开子会话的开始菜单",
+        ["Child_PreviewGameMouse"] = "游戏鼠标",
+        ["Child_PreviewGameMouseOn"] = "游戏鼠标 · 按住 Alt 释放鼠标",
+        ["Child_PreviewGameMouseOnTip"] = "游戏鼠标已开启：子会话画面处于焦点时，鼠标移动会像真实鼠标一样发送到子会话，游戏可以转动视角，鼠标会被锁定在此窗口内。按住 Alt 可临时释放鼠标。点击关闭。",
+        ["Child_PreviewGameMouseOffTip"] = "开启游戏鼠标：让鼠标移动能在子会话中转动游戏视角。子会话画面处于焦点时鼠标会被锁定在此窗口内，按住 Alt 可临时释放。",
         ["Child_PreviewExitFullScreen"] = "退出全屏",
         ["Child_HidePreviewBtn"] = "隐藏预览",
         ["Child_NotChecked"] = "未检测",

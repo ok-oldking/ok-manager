@@ -69,7 +69,13 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
         _rdpHost.PreviewVisibilityChanged += visible => PreviewVisibilityChanged?.Invoke(visible);
         _rdpHost.ShortcutRequested += shortcut => _ = SendShortcutAsync(shortcut);
-        _pipeHost.AgentConnectionChanged += connected => AgentConnectionChanged?.Invoke(connected);
+        _rdpHost.GameMouseMoved += (dx, dy) => _pipeHost.QueueMouseMove(dx, dy);
+        _rdpHost.SetGameMouseAgentReady(_pipeHost.IsAgentConnected);
+        _pipeHost.AgentConnectionChanged += connected =>
+        {
+            _rdpHost.SetGameMouseAgentReady(connected);
+            AgentConnectionChanged?.Invoke(connected);
+        };
     }
 
     /// <summary>Presses a preview title-bar shortcut inside the Child Session through the agent. Never throws.</summary>

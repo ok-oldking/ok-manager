@@ -387,6 +387,10 @@ internal static partial class Translations
         ["Child_PreviewSwitchWindowTip"] = "Open the window switcher in the Child Session (Alt+Tab stays on your own desktop). Click a window to switch to it",
         ["Child_PreviewStart"] = "Start",
         ["Child_PreviewStartTip"] = "Press the Windows key in the Child Session to open its Start menu",
+        ["Child_PreviewGameMouse"] = "Game mouse",
+        ["Child_PreviewGameMouseOn"] = "Game mouse · Hold Alt to release mouse",
+        ["Child_PreviewGameMouseOnTip"] = "Game mouse is on: while the session view has focus, mouse movement is sent to the session as a real mouse would, so game cameras can turn, and the cursor stays inside this window. Hold Alt to free the cursor. Click to turn off.",
+        ["Child_PreviewGameMouseOffTip"] = "Turn on game mouse: lets mouse movement turn a game's camera in the Child Session. While the session view has focus the cursor stays inside this window; hold Alt to free it.",
         ["Child_PreviewExitFullScreen"] = "Exit Full Screen",
         ["Child_HidePreviewBtn"] = "Hide Preview",
         ["Child_NotChecked"] = "Not checked",

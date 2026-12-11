@@ -13,6 +13,19 @@ internal static class KeyboardShortcuts
     private const ushort VkControl = 0x11;
     private const ushort VkMenu = 0x12; // Alt
     private const ushort VkLWin = 0x5B;
+    private const ushort VkMask = 0xE8; // unassigned; pressed so releasing Alt does not open a menu bar
+
+    // Modifiers the session may still hold, e.g. Alt held on the main desktop to free the game mouse cursor.
+    private static readonly (ushort Vk, bool Extended, ushort Generic)[] Modifiers =
+    [
+        (0xA4, false, VkMenu),    // left Alt
+        (0xA5, true, VkMenu),     // right Alt
+        (0xA2, false, VkControl), // left Ctrl
+        (0xA3, true, VkControl),  // right Ctrl
+        (0xA0, false, 0x10),      // left Shift
+        (0xA1, false, 0x10),      // right Shift
+        (0x5C, true, VkLWin)      // right Win
+    ];
 
     /// <summary>Presses <paramref name="shortcut"/>; returns an error message, or null when it was sent.</summary>
     public static string? Press(string? shortcut)
@@ -28,6 +41,19 @@ internal static class KeyboardShortcuts
             return $"未知的子会话快捷键：{shortcut}";
 
         var inputs = new List<INPUT>();
+
+        // A held modifier the shortcut does not use changes it (Alt+Win does not open Start), so release it first.
+        var held = Modifiers
+            .Where(m => (GetAsyncKeyState(m.Vk) & 0x8000) != 0 && !keys.Any(k => k.Vk == m.Generic || k.Vk == m.Vk))
+            .ToList();
+        if (held.Count > 0)
+        {
+            inputs.Add(Key(VkMask, false, up: false));
+            inputs.Add(Key(VkMask, false, up: true));
+            foreach (var (vk, extended, _) in held)
+                inputs.Add(Key(vk, extended, up: true));
+        }
+
         foreach (var (vk, extended) in keys)
             inputs.Add(Key(vk, extended, up: false));
         for (var i = keys.Length - 1; i >= 0; i--)
@@ -88,6 +114,9 @@ internal static class KeyboardShortcuts
         public uint time;
         public IntPtr dwExtraInfo;
     }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);

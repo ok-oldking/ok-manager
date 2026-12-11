@@ -387,6 +387,10 @@ internal static partial class Translations
         ["Child_PreviewSwitchWindowTip"] = "在子工作階段中開啟視窗切換器（Alt+Tab 只作用於你自己的桌面），點擊視窗即可切換",
         ["Child_PreviewStart"] = "開始",
         ["Child_PreviewStartTip"] = "在子工作階段中按下 Win 鍵，開啟子工作階段的開始功能表",
+        ["Child_PreviewGameMouse"] = "遊戲滑鼠",
+        ["Child_PreviewGameMouseOn"] = "遊戲滑鼠 · 按住 Alt 釋放滑鼠",
+        ["Child_PreviewGameMouseOnTip"] = "遊戲滑鼠已開啟：子工作階段畫面處於焦點時，滑鼠移動會像真實滑鼠一樣傳送到子工作階段，遊戲可以轉動視角，滑鼠會被鎖定在此視窗內。按住 Alt 可暫時釋放滑鼠。點擊關閉。",
+        ["Child_PreviewGameMouseOffTip"] = "開啟遊戲滑鼠：讓滑鼠移動能在子工作階段中轉動遊戲視角。子工作階段畫面處於焦點時滑鼠會被鎖定在此視窗內，按住 Alt 可暫時釋放。",
         ["Child_PreviewExitFullScreen"] = "結束全螢幕",
         ["Child_HidePreviewBtn"] = "隱藏預覽",
         ["Child_NotChecked"] = "未偵測",

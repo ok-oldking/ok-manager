@@ -28,7 +28,10 @@ public enum AgentMessageType
     SyncGameWindows,
 
     /// <summary>Host → agent: press a Windows shortcut inside the Child Session (<see cref="AgentMessage.Shortcut"/>).</summary>
-    SendShortcut
+    SendShortcut,
+
+    /// <summary>Host → agent: move the Child Session mouse by <see cref="AgentMessage.MouseDeltaX"/>/<see cref="AgentMessage.MouseDeltaY"/> (game mouse mode).</summary>
+    MouseMove
 }
 
 /// <summary>Shortcuts the preview window can press inside the Child Session, where Alt+Tab and Win stay on the main desktop.</summary>
@@ -48,6 +51,10 @@ public sealed class AgentMessage
 
     /// <summary>SendShortcut: one of <see cref="ChildSessionShortcuts"/>.</summary>
     public string? Shortcut { get; set; }
+
+    /// <summary>MouseMove: relative movement in mouse counts, as read from the main desktop's raw mouse input.</summary>
+    public int? MouseDeltaX { get; set; }
+    public int? MouseDeltaY { get; set; }
     public string? ScriptId { get; set; }
     public string? Executable { get; set; }
     public string? Arguments { get; set; }

@@ -45,6 +45,7 @@ internal static class Program
         using var reader = new StreamReader(client, new UTF8Encoding(false), leaveOpen: true);
         _writer = new StreamWriter(client, new UTF8Encoding(false)) { AutoFlush = false };
         var receivedShutdown = false;
+        var mouseMoveFailing = false;
 
         try
         {
@@ -122,6 +123,23 @@ internal static class Program
                                 Message = shortcutError
                             });
                         }
+                        break;
+
+                    case AgentMessageType.MouseMove:
+                        var mouseError = RelativeMouse.MoveBy(msg.MouseDeltaX ?? 0, msg.MouseDeltaY ?? 0);
+                        // Log only the first failure of a run, not one per move.
+                        if (mouseError is not null && !mouseMoveFailing)
+                        {
+                            _ = SendAsync(new AgentMessage
+                            {
+                                Type = AgentMessageType.Log,
+                                ScriptId = "child-session",
+                                LogLevel = LogLevelKind.Warning,
+                                LogSource = "ChildAgent",
+                                Message = mouseError
+                            });
+                        }
+                        mouseMoveFailing = mouseError is not null;
                         break;
 
                     case AgentMessageType.Shutdown:
