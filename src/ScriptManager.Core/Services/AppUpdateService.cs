@@ -59,12 +59,6 @@ public sealed class AppUpdateService : IDisposable
 {
     public const string DefaultRepo = "ok-oldking/ok-manager";
     public const string DefaultMirrorChyanResourceId = "ok-manager";
-
-    /// <summary>
-    /// MirrorChyan resource holding <c>OK-Manager-vX.Y.Z-full.7z</c>. The main resource has only the setup and the
-    /// update package, so without it a user who skipped releases fell back to a slow GitHub download (#51).
-    /// </summary>
-    public const string MirrorChyanFullResourceId = "ok-manager-full";
     public const string UpdatePackagePattern = "OK-Manager-*-update.7z";
     public const string FullPackagePattern = "OK-Manager-*-full.7z";
     public const string FileManifestName = "app-files.json";
@@ -369,8 +363,7 @@ public sealed class AppUpdateService : IDisposable
             if (missing.Count == 0)
                 return payload;
 
-            fullPackage ??= await ResolveMirrorChyanFullPackageAsync(update.TagName, cancellationToken).ConfigureAwait(false)
-                            ?? await ResolveGitHubFullPackageAsync(update.TagName, cancellationToken).ConfigureAwait(false);
+            fullPackage ??= await ResolveGitHubFullPackageAsync(update.TagName, cancellationToken).ConfigureAwait(false);
             if (fullPackage is null)
             {
                 throw new InvalidOperationException(
@@ -384,44 +377,6 @@ public sealed class AppUpdateService : IDisposable
         if (stillMissing.Count > 0)
             throw new InvalidOperationException($"完整包无效：缺少 {stillMissing[0]}。");
         return full;
-    }
-
-    /// <summary>
-    /// The full package of <paramref name="tagName"/> from MirrorChyan when a CDK is set, or null (no CDK, the
-    /// resource is missing or not at that version yet, or the request fails) to try GitHub instead.
-    /// </summary>
-    private async Task<AppUpdatePackage?> ResolveMirrorChyanFullPackageAsync(string tagName, CancellationToken cancellationToken)
-    {
-        if (_mirrorChyan is not { HasCdk: true }) return null;
-        try
-        {
-            var source = new DownloadSource
-            {
-                Type = DownloadSourceType.MirrorChyan,
-                ResourceId = MirrorChyanFullResourceId,
-                Channel = "stable",
-                Os = "win",
-                PackageExtension = ".7z"
-            };
-            var result = await _mirrorChyan.CheckLatestResourceAsync(source, currentVersion: null, cancellationToken)
-                .ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(result.Url) || result.IsIncremental ||
-                (!string.IsNullOrWhiteSpace(tagName) && CompareVersions(result.VersionName, tagName) != 0))
-            {
-                return null;
-            }
-
-            var name = string.IsNullOrWhiteSpace(result.VersionName) ? tagName : result.VersionName;
-            return new AppUpdatePackage(
-                $"OK-Manager-{name}-full.7z",
-                result.Url,
-                result.FileSize,
-                string.IsNullOrWhiteSpace(result.Sha256) ? null : result.Sha256.Trim().ToLowerInvariant());
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            return null;
-        }
     }
 
     private async Task<AppUpdatePackage?> ResolveGitHubFullPackageAsync(string tagName, CancellationToken cancellationToken)
