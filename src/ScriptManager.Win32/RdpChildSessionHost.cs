@@ -1632,6 +1632,20 @@ public sealed class RdpChildSessionHost : IDisposable
         Close
     }
 
+    /// <summary>A label drawn on one line that ends in "…" when it does not fit (Label's AutoEllipsis wraps first).</summary>
+    private sealed class EllipsisLabel : Label
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var bounds = new Rectangle(
+                Padding.Left, Padding.Top,
+                Math.Max(0, ClientSize.Width - Padding.Horizontal), Math.Max(0, ClientSize.Height - Padding.Vertical));
+            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, ForeColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
+                | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
     private sealed class NoFocusButton : Button
     {
         public NoFocusButton()
@@ -1954,6 +1968,7 @@ public sealed class RdpChildSessionHost : IDisposable
             };
             _topBar.MouseDown += OnTitleBarMouseDown;
             _topBar.DoubleClick += (_, _) => ToggleMaximize();
+            _topBar.Resize += (_, _) => UpdateBarCompactness();
 
             _iconBox = new Panel
             {
@@ -1985,9 +2000,11 @@ public sealed class RdpChildSessionHost : IDisposable
             _titleLabel.MouseDown += OnTitleBarMouseDown;
             _titleLabel.DoubleClick += (_, _) => ToggleMaximize();
 
-            _resolutionLabel = new Label
+            // Takes the space the buttons leave and ends in "…" when that is not enough, rather than running under
+            // them; the full text is in its tooltip.
+            _resolutionLabel = new EllipsisLabel
             {
-                Dock = DockStyle.Left,
+                Dock = DockStyle.Fill,
                 AutoSize = false,
                 ForeColor = Color.FromArgb(148, 148, 158),
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
@@ -2417,12 +2434,6 @@ public sealed class RdpChildSessionHost : IDisposable
             _titleLabel.Width = titleWidth;
             _titleLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
 
-            // Measured with a fixed-width frame rate, so the title bar does not shift as the number changes.
-            var resTemplate = ResolutionLabelText(_fpsEnabled ? "000" : null);
-            var resWidth = string.IsNullOrEmpty(resTemplate)
-                ? 0
-                : TextRenderer.MeasureText(resTemplate, _resolutionLabel.Font).Width + ScalePx(10);
-            _resolutionLabel.Width = resWidth;
             _resolutionLabel.Padding = new Padding(0, 0, ScalePx(8), 0);
 
             _closeButton.Width = captionWidth;
@@ -2433,13 +2444,17 @@ public sealed class RdpChildSessionHost : IDisposable
             var fsPadY = ScalePx(5);
             _fullScreenHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
-            _fullScreenButton.MinimumSize = new Size(ScalePx(84), barHeight - fsPadY * 2);
+            _barButtonHeight = barHeight - fsPadY * 2;
+            _fullScreenButton.MinimumSize = new Size(0, _barButtonHeight);
             foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton), (_directViewHost, _directViewButton), (_fpsHost, _fpsButton) })
             {
                 barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
                 barButton.MinimumSize = new Size(0, barHeight - fsPadY * 2);
             }
+            SetCommandButtonTexts(); // the compact buttons' own padding and size
+            _topBar.PerformLayout();
+            UpdateBarCompactness();
         }
 
         /// <summary>A title-bar button styled like Full Screen, in its own right-docked padded host.</summary>
@@ -2589,7 +2604,10 @@ public sealed class RdpChildSessionHost : IDisposable
             var text = ResolutionLabelText(!_fpsEnabled ? null : _sessionFps is { } fps ? $"{fps:0}" : "--");
             if (_resolutionLabel.Text == text) return;
             _resolutionLabel.Text = text;
-            ApplyTopBarDpiLayout();
+            // Without the frame rate, which changes every second and would make the tooltip flicker.
+            var tip = ResolutionLabelText(null);
+            if (_barToolTip.GetToolTip(_resolutionLabel) != tip)
+                _barToolTip.SetToolTip(_resolutionLabel, tip);
         }
 
         /// <summary>
@@ -2698,22 +2716,97 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdateGameMouseButton()
         {
-            _gameMouseButton.Text = _gameMouseEnabled
-                ? $"◉  {Loc.Get("Child_PreviewGameMouseOn")}"
-                : $"○  {Loc.Get("Child_PreviewGameMouse")}";
+            // The Alt hint is in the tooltip: a long label crowded the title bar.
+            _gameMouseButton.Text = $"{(_gameMouseEnabled ? "◉" : "○")}  {Loc.Get("Child_PreviewGameMouse")}";
             StyleToggleButton(_gameMouseButton, _gameMouseEnabled);
             _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_gameMouseEnabled ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
             // The label changes width; re-lay out the title bar.
             if (_topBar is not null) ApplyTopBarDpiLayout();
         }
 
+        private int _barLevel;
+        private int _barButtonHeight;
+        private bool _updatingCompactness;
+
+        /// <summary>Start, Switch window and Full screen: icon and name, or a square icon when the bar is short of room.</summary>
+        private void SetCommandButtonTexts()
+        {
+            var compact = _barLevel >= 1;
+            _fullScreenButton.Text = compact ? "⛶" : $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
+            _switcherButton.Text = compact ? "⧉" : $"⧉  {Loc.Get("Child_PreviewSwitchWindow")}";
+            _startButton.Text = compact ? "⊞" : $"⊞  {Loc.Get("Child_PreviewStart")}";
+            foreach (var button in new[] { _fullScreenButton, _switcherButton, _startButton })
+            {
+                var width = compact ? _barButtonHeight : button == _fullScreenButton ? ScalePx(84) : 0;
+                button.MinimumSize = new Size(width, _barButtonHeight);
+                button.MaximumSize = compact ? new Size(_barButtonHeight, 0) : Size.Empty;
+                // A square button has no room for the side padding: with it the glyph does not fit and is not drawn.
+                button.Padding = compact ? Padding.Empty : new Padding(ScalePx(12), 0, ScalePx(12), 0);
+            }
+        }
+
+        /// <summary>
+        /// Fits the title bar to the window: 0 shows everything; 1 turns Start, Switch window and Full screen into
+        /// square icons (their tooltips keep the names); 2 also drops the "Child Session" title. The GPU and resolution
+        /// text takes what is left and ends in "…". The window cannot get narrower than level 2 needs, so the buttons
+        /// never run over the title.
+        /// </summary>
+        private void UpdateBarCompactness()
+        {
+            if (_updatingCompactness || _topBar is null || _resolutionLabel is null || _barButtonHeight <= 0) return;
+            _updatingCompactness = true;
+            _topBar.SuspendLayout();
+            try
+            {
+                var available = _topBar.ClientSize.Width;
+                var chosen = 2;
+                var neededAtLevel2 = 0;
+                for (var level = 2; level >= 0; level--)
+                {
+                    ApplyBarLevel(level);
+                    var needed = NeededBarWidth();
+                    if (level == 2) neededAtLevel2 = needed;
+                    var infoRoom = level < 2 ? ScalePx(200) : ScalePx(40);
+                    if (needed + infoRoom <= available) chosen = level;
+                }
+                ApplyBarLevel(chosen);
+                var minWidth = Math.Max(ScalePx(480), neededAtLevel2 + ScalePx(40));
+                if (MinimumSize.Width != minWidth)
+                    MinimumSize = new Size(minWidth, MinimumSize.Height);
+            }
+            finally
+            {
+                _topBar.ResumeLayout(true);
+                _updatingCompactness = false;
+            }
+        }
+
+        private void ApplyBarLevel(int level)
+        {
+            _barLevel = level;
+            SetCommandButtonTexts();
+            _titleLabel.Visible = level < 2;
+        }
+
+        /// <summary>Width of everything in the title bar except the GPU and resolution text.</summary>
+        private int NeededBarWidth()
+        {
+            var width = _iconBox.Width + (_titleLabel.Visible ? _titleLabel.Width : 0)
+                        + _closeButton.Width + _maximizeButton.Width + _minimizeButton.Width;
+            foreach (var (host, button) in new[] { (_fullScreenHost, _fullScreenButton), (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton), (_directViewHost, _directViewButton), (_fpsHost, _fpsButton) })
+            {
+                if (!host.Visible) continue;
+                width += button.GetPreferredSize(Size.Empty).Width + host.Padding.Horizontal;
+            }
+            return width;
+        }
+
         private void UpdatePreviewLocalization()
         {
             Text = Loc.Get("Child_PreviewWindowTitle"); // the taskbar keeps the full name
             _titleLabel.Text = Loc.Get("Child_PreviewTitleShort");
-            _fullScreenButton.Text = $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
-            _switcherButton.Text = $"⧉  {Loc.Get("Child_PreviewSwitchWindow")}";
-            _startButton.Text = $"⊞  {Loc.Get("Child_PreviewStart")}";
+            SetCommandButtonTexts();
+            _barToolTip.SetToolTip(_fullScreenButton, Loc.Get("Child_PreviewFullScreen"));
             _barToolTip.SetToolTip(_switcherButton, Loc.Get("Child_PreviewSwitchWindowTip"));
             _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
             UpdateGameMouseButton();
