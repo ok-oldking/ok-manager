@@ -9,7 +9,9 @@ namespace ScriptManager.Win32;
 /// Game mouse mode for the Child Session preview. RDP sends only absolute cursor positions, so a game that locks the
 /// cursor in the session cannot turn its camera once the local cursor reaches the preview's edge. While capturing,
 /// this reads the mouse's relative movement from Raw Input, raises <see cref="MouseMoved"/> with it for the agent to
-/// replay inside the session, and keeps the local cursor hidden and confined to the preview.
+/// replay inside the session, and keeps the local cursor hidden and still at the preview's centre: a moving local cursor
+/// makes Remote Desktop send cursor positions too, which games that re-centre the cursor (Wuthering Waves) read as
+/// large extra turns.
 /// Must be created and used on the preview window's UI thread.
 /// </summary>
 internal sealed class GameMouseCapture : NativeWindow, IDisposable
@@ -34,8 +36,8 @@ internal sealed class GameMouseCapture : NativeWindow, IDisposable
     public bool IsCapturing => _capturing;
 
     /// <summary>
-    /// Applies the wanted state: <paramref name="capture"/> true starts reading the mouse and confines the cursor to
-    /// <paramref name="bounds"/> (screen coordinates); false releases everything. Cheap to call on every timer tick.
+    /// Applies the wanted state: <paramref name="capture"/> true starts reading the mouse and pins the cursor to the
+    /// centre of <paramref name="bounds"/> (screen coordinates); false releases everything. Cheap to call on every timer tick.
     /// </summary>
     public void Update(bool capture, Rectangle bounds)
     {
@@ -55,7 +57,9 @@ internal sealed class GameMouseCapture : NativeWindow, IDisposable
         _capturing = true;
         if (!_clipped || bounds != _clipBounds)
         {
-            var rect = new RECT { Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom };
+            var cx = bounds.Left + bounds.Width / 2;
+            var cy = bounds.Top + bounds.Height / 2;
+            var rect = new RECT { Left = cx, Top = cy, Right = cx + 1, Bottom = cy + 1 };
             if (!ClipCursor(ref rect))
             {
                 DiagnosticLog?.Invoke($"游戏鼠标：限制鼠标到预览窗口失败（错误 {Marshal.GetLastWin32Error()}）。");

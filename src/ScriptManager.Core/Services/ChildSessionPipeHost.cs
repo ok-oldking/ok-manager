@@ -42,6 +42,9 @@ public sealed class ChildSessionPipeHost : IDisposable
     /// <summary>The agent reported the GPU of the session's foreground app, or null for none (on the read loop).</summary>
     public event Action<string?>? GameGpuReported;
 
+    /// <summary>The agent reported whether the session shows a mouse cursor (on the read loop).</summary>
+    public event Action<bool>? SessionCursorReported;
+
     /// <summary>Supplies known game window specs (from catalog &amp; custom scripts) to sync to the agent on connect.</summary>
     public Func<IReadOnlyList<GameWindowSpec>>? GameWindowsProvider { get; set; }
 
@@ -413,6 +416,10 @@ public sealed class ChildSessionPipeHost : IDisposable
             case AgentMessageType.SessionGpu:
                 if (!string.IsNullOrWhiteSpace(msg.GpuName))
                     SessionGpuReported?.Invoke(msg.GpuName);
+                break;
+
+            case AgentMessageType.SessionCursor:
+                SessionCursorReported?.Invoke(msg.Enabled ?? true);
                 break;
 
             case AgentMessageType.GameGpu:

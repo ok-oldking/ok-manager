@@ -89,7 +89,10 @@ internal static class Program
                         await SendPongAsync(cts.Token).ConfigureAwait(false);
                         SendSessionGpu(DirectViewStreamer.GetDisplayAdapterName());
                         if (Interlocked.Exchange(ref _gameGpuWatchStarted, 1) == 0)
+                        {
                             _ = Task.Run(() => WatchGameGpuAsync(cts.Token));
+                            _ = Task.Run(() => WatchCursorAsync(cts.Token));
+                        }
                         break;
 
                     case AgentMessageType.StartScript:
@@ -498,6 +501,36 @@ internal static class Program
     }
 
     private static int _gameGpuWatchStarted;
+
+    /// <summary>
+    /// Tells the host when the session's mouse cursor appears or disappears (checked every 50 ms). Games hide it while
+    /// the mouse turns the camera; the preview's game mouse then stops the local cursor so Remote Desktop sends no
+    /// cursor positions, which games that re-centre the cursor would read as huge turns.
+    /// </summary>
+    private static async Task WatchCursorAsync(CancellationToken ct)
+    {
+        bool? last = null;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var visible = SessionCursor.IsVisible();
+                if (visible != last)
+                {
+                    await SendAsync(new AgentMessage { Type = AgentMessageType.SessionCursor, Enabled = visible }, ct).ConfigureAwait(false);
+                    last = visible;
+                }
+                await Task.Delay(50, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            SendChildSessionLog($"鼠标指针检测已停止：{ex.Message}", LogLevelKind.Warning);
+        }
+    }
 
     /// <summary>Every two seconds, tells the host when the GPU of the session's foreground app changes.</summary>
     private static async Task WatchGameGpuAsync(CancellationToken ct)

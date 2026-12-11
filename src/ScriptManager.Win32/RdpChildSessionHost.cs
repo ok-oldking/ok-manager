@@ -96,6 +96,17 @@ public sealed class RdpChildSessionHost : IDisposable
     }
 
     private string? _gameGpu;
+    private bool _sessionCursorVisible;
+
+    /// <summary>Whether the session shows a mouse cursor; the game mouse only locks the mouse while it does not.</summary>
+    public void SetSessionCursorVisible(bool visible)
+    {
+        _sessionCursorVisible = visible;
+        if (_form is null || _form.IsDisposed)
+            return;
+        try { _form.BeginInvoke(() => _form.SetSessionCursorVisible(visible)); }
+        catch { /* the form is closing */ }
+    }
 
     /// <summary>Shows the GPU the session's foreground app renders on (null: none) after the display's GPU.</summary>
     public void ShowGameGpu(string? name)
@@ -365,6 +376,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _form.SetPreferredToggles(_directViewPreferred, _fpsDisplayPreferred);
             if (_sessionGpu is not null) _form.ShowSessionGpu(_sessionGpu);
             if (_gameGpu is not null) _form.ShowGameGpu(_gameGpu);
+            _form.SetSessionCursorVisible(_sessionCursorVisible);
             _form.SetGameMouseAgentReady(_gameMouseAgentReady);
             _form.UserHidPreview += () =>
             {
@@ -1796,6 +1808,7 @@ public sealed class RdpChildSessionHost : IDisposable
         private bool _gameMouseEnabled;
         private bool _altReleased;
         private bool _gameMouseAgentReady;
+        private bool _sessionCursorVisible;
         private readonly ToolTip _barToolTip = new();
         private readonly CaptionButton _minimizeButton;
         private readonly CaptionButton _maximizeButton;
@@ -1871,6 +1884,8 @@ public sealed class RdpChildSessionHost : IDisposable
             _gpuText = name;
             UpdateResolutionLabel();
         }
+
+        public void SetSessionCursorVisible(bool visible) => _sessionCursorVisible = visible;
 
         public void ShowGameGpu(string? name)
         {
@@ -2628,8 +2643,9 @@ public sealed class RdpChildSessionHost : IDisposable
         }
 
         /// <summary>
-        /// Locks the mouse while game mouse mode is on, an agent is connected and the session view has keyboard focus.
-        /// Holding Alt releases the cursor, centred in the view, until Alt is let go.
+        /// Locks the mouse while game mouse mode is on, an agent is connected, the session view has keyboard focus and
+        /// the session hides its cursor (a game turning its camera). Holding Alt, or the game showing its cursor
+        /// (a menu), gives the normal mouse back.
         /// </summary>
         private void UpdateGameMouseCapture()
         {
@@ -2658,6 +2674,13 @@ public sealed class RdpChildSessionHost : IDisposable
                 return;
             }
             _altReleased = false;
+
+            if (_sessionCursorVisible)
+            {
+                // A menu: the session's own cursor is in use, so the normal mouse is what points and clicks.
+                _gameMouse.Update(false, Rectangle.Empty);
+                return;
+            }
 
             var bounds = Rectangle.Intersect(
                 _axHost.RectangleToScreen(_axHost.ClientRectangle),

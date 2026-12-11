@@ -52,7 +52,13 @@ public enum AgentMessageType
     /// Agent → host: the GPU the session's foreground app (the game) renders on (<see cref="AgentMessage.GpuName"/>;
     /// null when there is none).
     /// </summary>
-    GameGpu
+    GameGpu,
+
+    /// <summary>
+    /// Agent → host: whether the session shows a mouse cursor (<see cref="AgentMessage.Enabled"/>). A game hides it
+    /// while the mouse turns its camera and shows it in menus.
+    /// </summary>
+    SessionCursor
 }
 
 /// <summary>Shortcuts the preview window can press inside the Child Session, where Alt+Tab and Win stay on the main desktop.</summary>
@@ -80,7 +86,7 @@ public sealed class AgentMessage
     /// <summary>StartStream: name of the shared frame buffer the host created (without the Global\ prefix).</summary>
     public string? StreamName { get; set; }
 
-    /// <summary>SetFpsReport: whether to report the frame rate.</summary>
+    /// <summary>SetFpsReport: whether to report the frame rate. SessionCursor: whether the cursor is visible.</summary>
     public bool? Enabled { get; set; }
 
     /// <summary>SessionFps: frames per second the session drew.</summary>
