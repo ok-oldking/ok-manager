@@ -3,6 +3,13 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.41 (2026-12-11)
+- Child Session: Direct view, on by default, shows the preview from a capture taken inside the session at its full frame rate (up to the new 120 FPS option), with the session's mouse cursor. It restarts by itself when the session's display changes, and can be switched off under Child Session → RDP Session Control, next to a new option to show the frame rate in the preview's title bar.
+- Child Session preview: the title bar names the GPU that draws the session's desktop and the GPU the game runs on, fits narrow windows (Start and Switch window are icons, the text shortens with "…"), and no longer covers its buttons.
+- Child Session: game mouse no longer turns the camera too far in games such as Wuthering Waves; while a game shows its cursor (menus), the mouse works normally.
+- Settings: new Game GPU option that sets the Windows graphics preference of every supported game at once (let Windows decide, high performance, power saving or a specific GPU). It asks first, and applies on the main desktop and in the Child Session from each game's next start.
+- Child Session: reconnects after the Remote Desktop service crashes, always signs the session out when closing, and no longer forces full-colour encoding.
+
 ## v0.1.40 (2026-12-11)
 - Child Session: a panel at the bottom of the sidebar shows the Child Session's state on every page, with Start, View / Hide and Close buttons.
 - Child Session preview: new title-bar buttons: Switch window (opens the window switcher inside the session), Start (presses the Windows key there), Game mouse (lets games that lock the cursor turn the camera with the mouse; hold Alt to free the cursor) and a mute button (starts muted; an existing Child Session must reconnect once for sound to work).
