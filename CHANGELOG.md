@@ -3,6 +3,14 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.42 (2026-12-11)
+- Projects: an update installed from a package is no longer undone by the version the app reports on disk, so OK-NTE stops offering (and downloading) the same update again after every install (#45).
+- Queue: when MXU (MaaEnd, MaaFgo, MaaPunish…) has no auto-run instance set, the queue runs its first saved instance instead of opening it and waiting forever; the log says so (#50).
+- Queue: NKAS runs its own updater before each queue run, unless auto-update is off in its settings, so its fixes arrive without starting it by hand (#50).
+- Child Session: the taskbar is hidden inside the Child Session and its screen strip is given to the game, so full-screen games keep 1920×1080 and are no longer covered (MaaEnd stopped on its 16:9 check). The main desktop's taskbar is not changed (#47).
+- Child Session: started right after Windows logon (auto-start with a Child Session project first), it now waits until the desktop's own startup apps have started, instead of keeping them from starting (#48).
+- Updates: with a Mirror酱 CDK, the full package needed after skipping releases is downloaded from Mirror酱 when available, falling back to GitHub (#51).
+
 ## v0.1.41 (2026-12-11)
 - Child Session: Direct view, on by default, shows the preview from a capture taken inside the session at its full frame rate (up to the new 120 FPS option), with the session's mouse cursor. It restarts by itself when the session's display changes, and can be switched off under Child Session → RDP Session Control, next to a new option to show the frame rate in the preview's title bar.
 - Child Session preview: the title bar names the GPU that draws the session's desktop and the GPU the game runs on, fits narrow windows (Start and Switch window are icons, the text shortens with "…"), and no longer covers its buttons.
