@@ -62,8 +62,6 @@ public sealed class RdpChildSessionHost : IDisposable
     /// <summary>The preview's FPS display was turned on or off.</summary>
     public event Action<bool>? FpsDisplayChanged;
 
-    /// <summary>The user switched direct view or the FPS display in the preview: (direct view, FPS display) to save.</summary>
-    public event Action<bool, bool>? PreviewTogglesChanged;
 
     private volatile bool _directViewPreferred = true;
     private volatile bool _fpsDisplayPreferred;
@@ -367,12 +365,6 @@ public sealed class RdpChildSessionHost : IDisposable
             _form.GameMouseMoved += (dx, dy) => GameMouseMoved?.Invoke(dx, dy);
             _form.DirectViewStreamChanged += name => DirectViewStreamChanged?.Invoke(name);
             _form.FpsDisplayChanged += enabled => FpsDisplayChanged?.Invoke(enabled);
-            _form.PreviewTogglesChanged += (directView, fps) =>
-            {
-                _directViewPreferred = directView;
-                _fpsDisplayPreferred = fps;
-                PreviewTogglesChanged?.Invoke(directView, fps);
-            };
             _form.SetPreferredToggles(_directViewPreferred, _fpsDisplayPreferred);
             if (_sessionGpu is not null) _form.ShowSessionGpu(_sessionGpu);
             if (_gameGpu is not null) _form.ShowGameGpu(_gameGpu);
@@ -1802,13 +1794,9 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly GameMouseCapture _gameMouse = new();
         private readonly Panel _muteHost;
         private readonly Button _muteButton;
-        private readonly Panel _directViewHost;
-        private readonly Button _directViewButton;
         private readonly DirectViewSurface _directView = new();
         private bool _directViewEnabled;
         private int _directViewCounter;
-        private readonly Panel _fpsHost;
-        private readonly Button _fpsButton;
         private bool _fpsEnabled;
         private bool _directViewPreferred = true;
         private bool _fpsPreferred;
@@ -1867,7 +1855,6 @@ public sealed class RdpChildSessionHost : IDisposable
         public event Action<bool>? FpsDisplayChanged;
 
         /// <summary>The user switched direct view or the FPS display: (direct view, FPS display) to save.</summary>
-        public event Action<bool, bool>? PreviewTogglesChanged;
 
         /// <summary>The saved choices, applied now when the agent is ready and otherwise once it is.</summary>
         public void SetPreferredToggles(bool directView, bool fpsDisplay)
@@ -1877,20 +1864,6 @@ public sealed class RdpChildSessionHost : IDisposable
             if (!_gameMouseAgentReady) return;
             SetDirectView(directView);
             SetFpsDisplay(fpsDisplay);
-        }
-
-        private void ToggleDirectViewByUser()
-        {
-            _directViewPreferred = !_directViewEnabled;
-            SetDirectView(_directViewPreferred);
-            PreviewTogglesChanged?.Invoke(_directViewPreferred, _fpsPreferred);
-        }
-
-        private void ToggleFpsDisplayByUser()
-        {
-            _fpsPreferred = !_fpsEnabled;
-            SetFpsDisplay(_fpsPreferred);
-            PreviewTogglesChanged?.Invoke(_directViewPreferred, _fpsPreferred);
         }
 
         public void ShowSessionGpu(string name)
@@ -2067,15 +2040,11 @@ public sealed class RdpChildSessionHost : IDisposable
             (_gameMouseHost, _gameMouseButton) = CreateBarButton(ToggleGameMouse);
             (_muteHost, _muteButton) = CreateBarButton(ToggleAudioMuted);
             _muteButton.Font = new Font("Segoe MDL2 Assets", 11f, FontStyle.Regular);
-            (_directViewHost, _directViewButton) = CreateBarButton(ToggleDirectViewByUser);
-            (_fpsHost, _fpsButton) = CreateBarButton(ToggleFpsDisplayByUser);
 
             // WinForms DockStyle.Left/Right order: controls added LAST dock closest to the outer edge.
             _topBar.Controls.Add(_resolutionLabel);
             _topBar.Controls.Add(_titleLabel);
             _topBar.Controls.Add(_iconBox);
-            _topBar.Controls.Add(_fpsHost);
-            _topBar.Controls.Add(_directViewHost);
             _topBar.Controls.Add(_muteHost);
             _topBar.Controls.Add(_gameMouseHost);
             _topBar.Controls.Add(_startHost);
@@ -2446,7 +2415,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _fullScreenButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
             _barButtonHeight = barHeight - fsPadY * 2;
             _fullScreenButton.MinimumSize = new Size(0, _barButtonHeight);
-            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton), (_directViewHost, _directViewButton), (_fpsHost, _fpsButton) })
+            foreach (var (barHost, barButton) in new[] { (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton) })
             {
                 barHost.Padding = new Padding(0, fsPadY, ScalePx(8), fsPadY);
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
@@ -2570,8 +2539,6 @@ public sealed class RdpChildSessionHost : IDisposable
                 _directView.Detach(_viewportHost);
                 DiagnosticLog?.Invoke("已关闭直连画面。");
             }
-            UpdateDirectViewButton();
-            try { _axHost.Focus(); } catch { /* not connected yet */ }
         }
 
         /// <summary>FPS display: the agent reports how many frames the session draws each second, shown in the title bar.</summary>
@@ -2586,17 +2553,9 @@ public sealed class RdpChildSessionHost : IDisposable
             _fpsEnabled = enabled;
             _sessionFps = null;
             FpsDisplayChanged?.Invoke(enabled);
-            UpdateFpsButton();
             UpdateResolutionLabel();
-            try { _axHost.Focus(); } catch { /* not connected yet */ }
         }
 
-        private void UpdateFpsButton()
-        {
-            _fpsButton.Text = $"{(_fpsEnabled ? "◉" : "○")}  FPS";
-            StyleToggleButton(_fpsButton, _fpsEnabled);
-            _barToolTip.SetToolTip(_fpsButton, Loc.Get("Child_PreviewFpsTip"));
-        }
 
         /// <summary>The session's GPUs and resolution, plus the session's frame rate while the FPS display is on.</summary>
         private void UpdateResolutionLabel()
@@ -2631,14 +2590,6 @@ public sealed class RdpChildSessionHost : IDisposable
             parts.Add(_resolutionText);
             var text = string.Join("  ·  ", parts);
             return fps is null ? text : $"{text}  ·  {fps} FPS";
-        }
-
-        private void UpdateDirectViewButton()
-        {
-            _directViewButton.Text = $"{(_directViewEnabled ? "◉" : "○")}  {Loc.Get("Child_PreviewDirectView")}";
-            StyleToggleButton(_directViewButton, _directViewEnabled);
-            _barToolTip.SetToolTip(_directViewButton, Loc.Get("Child_PreviewDirectViewTip"));
-            if (_topBar is not null) ApplyTopBarDpiLayout();
         }
 
         private void ToggleGameMouse()
@@ -2716,8 +2667,9 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdateGameMouseButton()
         {
-            // The Alt hint is in the tooltip: a long label crowded the title bar.
-            _gameMouseButton.Text = $"{(_gameMouseEnabled ? "◉" : "○")}  {Loc.Get("Child_PreviewGameMouse")}";
+            _gameMouseButton.Text = _gameMouseEnabled
+                ? $"◉  {Loc.Get("Child_PreviewGameMouseOn")}"
+                : $"○  {Loc.Get("Child_PreviewGameMouse")}";
             StyleToggleButton(_gameMouseButton, _gameMouseEnabled);
             _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_gameMouseEnabled ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
             // The label changes width; re-lay out the title bar.
@@ -2728,16 +2680,19 @@ public sealed class RdpChildSessionHost : IDisposable
         private int _barButtonHeight;
         private bool _updatingCompactness;
 
-        /// <summary>Start, Switch window and Full screen: icon and name, or a square icon when the bar is short of room.</summary>
+        /// <summary>
+        /// Start and Switch window are always square icons (the names are in their tooltips); Full screen shows its
+        /// name too, until the bar is short of room.
+        /// </summary>
         private void SetCommandButtonTexts()
         {
-            var compact = _barLevel >= 1;
-            _fullScreenButton.Text = compact ? "⛶" : $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
-            _switcherButton.Text = compact ? "⧉" : $"⧉  {Loc.Get("Child_PreviewSwitchWindow")}";
-            _startButton.Text = compact ? "⊞" : $"⊞  {Loc.Get("Child_PreviewStart")}";
+            _fullScreenButton.Text = _barLevel >= 1 ? "⛶" : $"⛶  {Loc.Get("Child_PreviewFullScreen")}";
+            _switcherButton.Text = "⧉";
+            _startButton.Text = "⊞";
             foreach (var button in new[] { _fullScreenButton, _switcherButton, _startButton })
             {
-                var width = compact ? _barButtonHeight : button == _fullScreenButton ? ScalePx(84) : 0;
+                var compact = button != _fullScreenButton || _barLevel >= 1;
+                var width = compact ? _barButtonHeight : ScalePx(84);
                 button.MinimumSize = new Size(width, _barButtonHeight);
                 button.MaximumSize = compact ? new Size(_barButtonHeight, 0) : Size.Empty;
                 // A square button has no room for the side padding: with it the glyph does not fit and is not drawn.
@@ -2746,8 +2701,8 @@ public sealed class RdpChildSessionHost : IDisposable
         }
 
         /// <summary>
-        /// Fits the title bar to the window: 0 shows everything; 1 turns Start, Switch window and Full screen into
-        /// square icons (their tooltips keep the names); 2 also drops the "Child Session" title. The GPU and resolution
+        /// Fits the title bar to the window: 0 shows everything; 1 turns Full screen into a square icon like Start and
+        /// Switch window (its tooltip keeps the name); 2 also drops the "Child Session" title. The GPU and resolution
         /// text takes what is left and ends in "…". The window cannot get narrower than level 2 needs, so the buttons
         /// never run over the title.
         /// </summary>
@@ -2793,7 +2748,7 @@ public sealed class RdpChildSessionHost : IDisposable
         {
             var width = _iconBox.Width + (_titleLabel.Visible ? _titleLabel.Width : 0)
                         + _closeButton.Width + _maximizeButton.Width + _minimizeButton.Width;
-            foreach (var (host, button) in new[] { (_fullScreenHost, _fullScreenButton), (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton), (_directViewHost, _directViewButton), (_fpsHost, _fpsButton) })
+            foreach (var (host, button) in new[] { (_fullScreenHost, _fullScreenButton), (_switcherHost, _switcherButton), (_startHost, _startButton), (_gameMouseHost, _gameMouseButton), (_muteHost, _muteButton) })
             {
                 if (!host.Visible) continue;
                 width += button.GetPreferredSize(Size.Empty).Width + host.Padding.Horizontal;
@@ -2811,8 +2766,6 @@ public sealed class RdpChildSessionHost : IDisposable
             _barToolTip.SetToolTip(_startButton, Loc.Get("Child_PreviewStartTip"));
             UpdateGameMouseButton();
             UpdateMuteButton();
-            UpdateDirectViewButton();
-            UpdateFpsButton();
             ApplyTopBarDpiLayout();
             _exitOverlay.UpdateLocalization();
             if (_isFullScreen && !_fullScreenBounds.IsEmpty)

@@ -148,12 +148,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             () => AppState.ChildSessionBlockedTasks.ToArray());
 
         _rdpHost.SetPreviewToggles(AppState.ChildSessionDirectView, AppState.ChildSessionShowFps);
-        _rdpHost.PreviewTogglesChanged += (directView, fps) => Dispatcher.UIThread.Post(() =>
-        {
-            AppState.ChildSessionDirectView = directView;
-            AppState.ChildSessionShowFps = fps;
-            _ = StateStore.SaveAsync(AppState);
-        });
 
         _childRunner = new ChildSessionScriptRunner(Paths, _logHub, _pipeHost, _childController);
         _coordinator = new ScriptExecutionCoordinator(
@@ -524,6 +518,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ChildSessionVm.LogoffOtherSessionsHandler = LogoffOtherChildSessionsAsync;
         ChildSessionVm.RestoreBlankPasswordRestrictionHandler = RestoreBlankPasswordRestrictionAsync;
         ChildSessionVm.SetFrameRateHandler = SetChildSessionFrameRateAsync;
+        ChildSessionVm.ShowFpsChanged += fps => _rdpHost.SetPreviewToggles(AppState.ChildSessionDirectView, fps);
+        ChildSessionVm.DirectViewChanged += directView => _rdpHost.SetPreviewToggles(directView, AppState.ChildSessionShowFps);
         ChildSessionVm.ShowFrameRate(_childController.SessionFrameRate);
         _childController.BlankPasswordConsentHandler = RequestBlankPasswordLogonAsync;
         ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;

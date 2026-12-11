@@ -363,7 +363,9 @@ internal static partial class Translations
         ["Child_LabelScheduleService"] = "Task Scheduler (Schedule):",
         ["Child_LabelActiveSession"] = "Active Session ID:",
         ["Child_LabelAgentPipe"] = "Session Agent (Named Pipe):",
-        ["Child_RdpCardTitle"] = "Loopback RDP Session Control",
+        ["Child_RdpCardTitle"] = "RDP Session Control",
+        ["Child_ShowFpsOption"] = "Show the frame rate in the preview title bar",
+        ["Child_DirectViewOption"] = "Direct view: show the preview from a capture inside the session, at its full frame rate",
         ["Child_LabelConnectionState"] = "Connection Status:",
         ["Child_LabelResolution"] = "Desktop Resolution:",        ["Child_LabelFrameRate"] = "Frame Rate:",        ["Child_FrameRateHint"] = "Applies the next time the Child Session signs in. Higher rates use more GPU and CPU.",        ["Child_FrameRateSet"] = "Child Session frame rate set to {0} FPS. It applies the next time the Child Session signs in.",        ["Child_FrameRateSetSignOut"] = "Child Session frame rate set to {0} FPS. Sign out of the Child Session and start it again to apply it.",        ["Child_FrameRateSetLog"] = "Child Session frame rate set to {0} FPS.",        ["Child_FrameRateFailed"] = "Could not change the Child Session frame rate: {0}",        ["Child_VideoEncodingSetLog"] = "Turned on GPU video encoding at high image quality for the Child Session ({0}). It applies the next time the Child Session signs in.",        ["Child_VideoEncodingFailed"] = "Could not turn on GPU video encoding for the Child Session: {0}",
         ["Child_ConnectBtn"] = "Connect",
@@ -391,11 +393,10 @@ internal static partial class Translations
         ["Child_PreviewStart"] = "Start",
         ["Child_PreviewStartTip"] = "Press the Windows key in the Child Session to open its Start menu",
         ["Child_PreviewGameMouse"] = "Game mouse",
+        ["Child_PreviewGameMouseOn"] = "Game mouse · Hold Alt to release mouse",
         ["Child_PreviewGameMouseOnTip"] = "Game mouse is on: while the session view has focus, mouse movement is sent to the session as a real mouse would, so game cameras can turn, and the cursor stays still in this window while the game hides it; in menus it works as usual. Hold Alt to free the cursor. Click to turn off.",
         ["Child_PreviewGameMouseOffTip"] = "Turn on game mouse: lets mouse movement turn a game's camera in the Child Session. While a game hides its cursor the mouse stays in this window; hold Alt to free it.",
-        ["Child_PreviewDirectView"] = "Direct view",
-        ["Child_PreviewDirectViewTip"] = "Direct view: draw the Child Session from a capture taken inside it, at the full frame rate of the session, instead of the Remote Desktop picture. Input still goes through Remote Desktop. Prototype.",
-        ["Child_PreviewFpsTip"] = "Show the frame rate of the Child Session next to the resolution: how many frames per second the session draws.",
+        ["Child_PreviewDirectViewTip"] = "Direct view: draw the preview from a capture taken inside the Child Session, at the session's full frame rate, instead of the Remote Desktop picture. Input still goes through Remote Desktop.",
         ["Child_RdpServiceRestartWaiting"] = "The Remote Desktop service stopped unexpectedly. Reconnecting to the Child Session once Windows restarts it (about a minute)…",
         ["Child_RdpServiceRestartTimeout"] = "Windows did not restart the Remote Desktop service within 3 minutes.",
         ["Child_RdpServiceReconnected"] = "Reconnected to the Child Session after the Remote Desktop service restarted.",

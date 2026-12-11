@@ -64,6 +64,8 @@ public partial class ChildSessionViewModel : ViewModelBase
         PopulateResolutionPresets();
         _selectedResolution = ResolvePresetFromState(appState);
         _selectedFrameRate = FrameRateOptions[0];
+        _showFps = appState.ChildSessionShowFps;
+        _directView = appState.ChildSessionDirectView;
 
         _isSystemVersionSupported = systemSupport?.IsSupported ?? true;
         _systemVersionDisplay = !string.IsNullOrWhiteSpace(systemSupport?.OsDisplayName)
@@ -100,11 +102,43 @@ public partial class ChildSessionViewModel : ViewModelBase
         try
         {
             SelectedResolution = ResolvePresetFromState(_appState);
+            ShowFps = _appState.ChildSessionShowFps;
+            DirectView = _appState.ChildSessionDirectView;
         }
         finally
         {
             _suppressSave = false;
         }
+    }
+
+    /// <summary>Raised when the user turns direct view on or off; the choice is already saved.</summary>
+    public event Action<bool>? DirectViewChanged;
+
+    /// <summary>Draw the preview from a capture taken inside the session (on by default).</summary>
+    [ObservableProperty]
+    private bool _directView;
+
+    async partial void OnDirectViewChanged(bool value)
+    {
+        if (_suppressSave || _appState.ChildSessionDirectView == value) return;
+        _appState.ChildSessionDirectView = value;
+        DirectViewChanged?.Invoke(value);
+        await _stateStore.SaveAsync(_appState);
+    }
+
+    /// <summary>Raised when the user turns the preview's frame rate display on or off; the choice is already saved.</summary>
+    public event Action<bool>? ShowFpsChanged;
+
+    /// <summary>Show the session's frame rate in the preview's title bar.</summary>
+    [ObservableProperty]
+    private bool _showFps;
+
+    async partial void OnShowFpsChanged(bool value)
+    {
+        if (_suppressSave || _appState.ChildSessionShowFps == value) return;
+        _appState.ChildSessionShowFps = value;
+        ShowFpsChanged?.Invoke(value);
+        await _stateStore.SaveAsync(_appState);
     }
 
     public void RefreshLocalization()

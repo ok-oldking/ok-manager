@@ -69,7 +69,7 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="{Binding [Child_RdpCardTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
 
-                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Child_LabelConnectionState], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Classes="muted" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ConnectionStatusText}" FontWeight="SemiBold" VerticalAlignment="Center" />
 
@@ -94,6 +94,14 @@
                                    Text="{Binding [Child_FrameRateHint], Source={x:Static loc:Loc.Instance}}"
                                    Classes="muted"
                                    TextWrapping="Wrap" />
+
+                        <StackPanel Grid.Row="5" Grid.Column="1" Spacing="4">
+                            <CheckBox Content="{Binding [Child_DirectViewOption], Source={x:Static loc:Loc.Instance}}"
+                                      ToolTip.Tip="{Binding [Child_PreviewDirectViewTip], Source={x:Static loc:Loc.Instance}}"
+                                      IsChecked="{Binding DirectView}" />
+                            <CheckBox Content="{Binding [Child_ShowFpsOption], Source={x:Static loc:Loc.Instance}}"
+                                      IsChecked="{Binding ShowFps}" />
+                        </StackPanel>
                     </Grid>
 
                     <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
