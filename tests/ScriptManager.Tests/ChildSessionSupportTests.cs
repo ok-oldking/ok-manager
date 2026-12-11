@@ -152,6 +152,18 @@ public sealed class ChildSessionSupportTests
     }
 
     [Theory]
+    [InlineData(1000, 2000, true)]  // restarted in a new process
+    [InlineData(1000, 0, true)]     // stopped, restart pending
+    [InlineData(1000, 1000, false)] // same process: an ordinary disconnect
+    [InlineData(1000, null, false)] // unreadable now
+    [InlineData(null, 2000, false)] // not recorded at connect
+    [InlineData(0, 2000, false)]    // was not running at connect
+    public void IsTermServiceRestart_RequiresANewServiceProcess(int? atConnect, int? now, bool expected)
+    {
+        Assert.Equal(expected, ChildSessionEnvironmentService.IsTermServiceRestart(atConnect, now));
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(2, true)]
     [InlineData(3, false)]

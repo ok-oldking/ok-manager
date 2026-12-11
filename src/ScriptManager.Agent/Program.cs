@@ -30,6 +30,10 @@ internal static class Program
             return 2;
         }
 
+        // Decided now, while the Remote Desktop service can answer: after that service crashes the session loses its
+        // RDP client details and no longer looks like a Child Session, yet it must still be signed out on exit.
+        var inChildSession = ChildSessionEnvironmentService.IsCurrentProcessInChildSession();
+
         using var cts = new CancellationTokenSource();
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 
@@ -44,14 +48,13 @@ internal static class Program
 
         using var reader = new StreamReader(client, new UTF8Encoding(false), leaveOpen: true);
         _writer = new StreamWriter(client, new UTF8Encoding(false)) { AutoFlush = false };
-        var receivedShutdown = false;
         var mouseMoveFailing = false;
 
         try
         {
             await SendPongAsync(cts.Token).ConfigureAwait(false);
             _ = Task.Run(() => RunSystemAppsDialogDismisserLoopAsync(cts.Token), cts.Token);
-            if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
+            if (inChildSession)
             {
                 var sessionFitter = new GameWindowFitter(
                     GetCurrentGameWindowRules,
@@ -143,7 +146,6 @@ internal static class Program
                         break;
 
                     case AgentMessageType.Shutdown:
-                        receivedShutdown = true;
                         StopAllScripts();
                         cts.Cancel();
                         break;
@@ -160,11 +162,12 @@ internal static class Program
             _writer?.Dispose();
             _writer = null;
 
-            // If the host crashed or was terminated without sending Shutdown, log off this
-            // Child Session ourselves so it does not linger as an orphaned Disconnected session.
-            if (!receivedShutdown && ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
+            // Sign this Child Session out whenever the agent exits: after Shutdown the host signs it out as well,
+            // but that fails while the Remote Desktop service is down (e.g. it crashed), and a host that crashed
+            // or was killed does not sign it out at all. Either way it must not linger as a disconnected session.
+            if (inChildSession)
             {
-                ChildSessionEnvironmentService.TryLogoffCurrentSession(wait: false);
+                ChildSessionEnvironmentService.SignOutCurrentSession();
             }
         }
 

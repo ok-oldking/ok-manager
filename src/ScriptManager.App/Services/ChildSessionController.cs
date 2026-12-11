@@ -21,6 +21,8 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     private readonly OwnedChildSessionTracker _ownedSessionTracker;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private StartupAppsLogonGuard? _startupGuard;
+    private int? _termServicePidAtConnect;
+    private CancellationTokenSource? _reconnectCts;
 
     private bool _disposed;
 
@@ -65,6 +67,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         {
             _logs.LogInfo("child-session", msg, "子会话RDP");
             StateChanged?.Invoke(state, msg);
+            OnRdpStateChanged(state);
         };
 
         _rdpHost.PreviewVisibilityChanged += visible => PreviewVisibilityChanged?.Invoke(visible);
@@ -119,8 +122,175 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         return result;
     }
 
+    /// <summary>
+    /// Notes the Remote Desktop service's process when the session connects. When the connection then drops
+    /// because that service crashed (Windows restarts it after about a minute), the Child Session and the agent
+    /// are still alive: reconnect to them once the service is back.
+    /// </summary>
+    private void OnRdpStateChanged(ChildSessionConnectionState state)
+    {
+        if (state == ChildSessionConnectionState.Connected)
+        {
+            _termServicePidAtConnect = ChildSessionEnvironmentService.GetTermServiceProcessId();
+            return;
+        }
+
+        if (state != ChildSessionConnectionState.Disconnected || _rdpHost.LastDisconnectReason is null || _disposed)
+            return;
+
+        var pidAtConnect = _termServicePidAtConnect;
+        _termServicePidAtConnect = null;
+        if (pidAtConnect is not > 0)
+            return;
+
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _reconnectCts, cts)?.Cancel();
+        var showPreview = _rdpHost.WasPreviewVisibleAtDisconnect;
+        _ = Task.Run(async () =>
+        {
+            // The disconnect can arrive before Windows has noticed the service process died, so look for a few seconds.
+            for (var i = 0; i < 20; i++)
+            {
+                if (ChildSessionEnvironmentService.IsTermServiceRestart(pidAtConnect, ChildSessionEnvironmentService.GetTermServiceProcessId())
+                    || HasProcessExited(pidAtConnect.Value))
+                {
+                    await ReconnectAfterServiceRestartAsync(pidAtConnect.Value, showPreview, cts.Token).ConfigureAwait(false);
+                    return;
+                }
+                try { await Task.Delay(250, cts.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+            }
+        });
+    }
+
+    private static bool HasProcessExited(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return true; // no such process
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task ReconnectAfterServiceRestartAsync(int crashedPid, bool showPreview, CancellationToken ct)
+    {
+        var waiting = Loc.Get("Child_RdpServiceRestartWaiting");
+        _logs.LogWarning("child-session", waiting, "子会话");
+        StateChanged?.Invoke(ChildSessionConnectionState.Disconnected, waiting);
+
+        try
+        {
+            // Windows restarts the service 60 s after a crash by default, but not after every kind of failure:
+            // start it ourselves once it has been stopped for a few seconds.
+            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromMinutes(3);
+            var startAfter = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
+            var startAttempted = false;
+            while (ChildSessionEnvironmentService.GetTermServiceProcessId() is not { } pid || pid == 0 || pid == crashedPid)
+            {
+                if (DateTimeOffset.UtcNow > deadline)
+                    throw new TimeoutException(Loc.Get("Child_RdpServiceRestartTimeout"));
+                if (!startAttempted && DateTimeOffset.UtcNow > startAfter && ChildSessionEnvironmentService.GetTermServiceProcessId() == 0)
+                {
+                    startAttempted = true;
+                    try
+                    {
+                        using var service = new System.ServiceProcess.ServiceController("TermService");
+                        if (service.Status == System.ServiceProcess.ServiceControllerStatus.Stopped)
+                        {
+                            service.Start();
+                            _logs.LogInfo("child-session", "远程桌面服务已停止，已尝试重新启动该服务。", "子会话");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logs.LogWarning("child-session", $"启动远程桌面服务失败：{ex.Message}", "子会话");
+                    }
+                }
+                await Task.Delay(1000, ct).ConfigureAwait(false);
+            }
+
+            Exception? lastError = null;
+            for (var attempt = 1; attempt <= 4; attempt++)
+            {
+                // Give the restarted service a moment to open its listener.
+                await Task.Delay(TimeSpan.FromSeconds(attempt == 1 ? 3 : 10), ct).ConfigureAwait(false);
+                try
+                {
+                    await ReconnectAsync(showPreview, ct).ConfigureAwait(false);
+                    var done = Loc.Get("Child_RdpServiceReconnected");
+                    _logs.LogInfo("child-session", done, "子会话");
+                    StateChanged?.Invoke(_rdpHost.State, done);
+                    return;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    _logs.LogWarning("child-session", $"重新连接子会话失败（第 {attempt} 次）：{ex.Message}", "子会话");
+                }
+            }
+            throw lastError!;
+        }
+        catch (OperationCanceledException)
+        {
+            // The user connected or disconnected in the meantime.
+        }
+        catch (Exception ex)
+        {
+            var failed = Loc.Format("Child_RdpServiceReconnectFailed", ex.Message);
+            _logs.LogWarning("child-session", failed, "子会话");
+            StateChanged?.Invoke(_rdpHost.State, failed);
+        }
+    }
+
+    /// <summary>Reconnects the view to the surviving session; a full connect when the agent is gone too.</summary>
+    private async Task ReconnectAsync(bool showPreview, CancellationToken ct)
+    {
+        await _lifecycleLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_rdpHost.State == ChildSessionConnectionState.Connected)
+                return;
+
+            if (!_pipeHost.IsAgentConnected || ChildSessionEnvironmentService.TryGetChildSessionId() is null)
+            {
+                await ConnectInternalAsync(showPreview, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // The agent still runs in the session, and so do its scripts: only the Remote Desktop view is reconnected.
+            var (width, height, matchPrimary) = _resolutionProvider();
+            var credential = await _rdpHost.EnsureLoopbackCredentialAsync(ct).ConfigureAwait(false);
+            await _rdpHost.ConnectAsync(width, height, matchPrimary, showPreview, ct, credential).ConfigureAwait(false);
+            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
+            while (_rdpHost.State != ChildSessionConnectionState.Connected)
+            {
+                if (_rdpHost.State is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error)
+                    throw new InvalidOperationException(DescribeConnectFailure());
+                if (DateTimeOffset.UtcNow > deadline)
+                    throw new TimeoutException("RDP 子会话重新连接超时。");
+                await Task.Delay(400, ct).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private void CancelPendingReconnect() => Interlocked.Exchange(ref _reconnectCts, null)?.Cancel();
+
     public async Task ConnectAsync(bool showPreview = false, CancellationToken cancellationToken = default)
     {
+        CancelPendingReconnect();
         await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -292,6 +462,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
     public async Task DisconnectAsync()
     {
+        CancelPendingReconnect();
         await _lifecycleLock.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -328,6 +499,12 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             if (ChildSessionEnvironmentService.TryLogoffSession(childSessionId.Value, wait: false))
             {
                 _logs.LogInfo("child-session", $"已请求注销并关闭子会话 #{childSessionId.Value}。", "子会话");
+            }
+            else
+            {
+                // The agent signs its session out itself when it exits; this is only reached when the
+                // Remote Desktop service is down, and the next start cleans up a session left behind.
+                _logs.LogWarning("child-session", $"未能注销子会话 #{childSessionId.Value}，将由子会话代理退出时自行注销。", "子会话");
             }
 
             var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
@@ -524,6 +701,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     {
         if (_disposed) return;
         _disposed = true;
+        CancelPendingReconnect();
         _startupGuard?.Dispose();
         _startupGuard = null;
         _pipeHost.Dispose();

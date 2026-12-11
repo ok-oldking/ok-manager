@@ -339,6 +339,64 @@ public sealed class ChildSessionEnvironmentService
     /// One log line about the Remote Desktop service, written when a Child Session connection fails,
     /// so a log shows what to look at: OS edition, service state, ServiceDll, child sessions, port, listener and policies.
     /// </summary>
+    /// <summary>
+    /// The process the Remote Desktop service (TermService) runs in: its id while running, 0 while stopped,
+    /// null when it cannot be read. A new id means the service was restarted, e.g. after it crashed.
+    /// </summary>
+    public static int? GetTermServiceProcessId()
+    {
+        const uint SC_MANAGER_CONNECT = 0x0001;
+        const uint SERVICE_QUERY_STATUS = 0x0004;
+        const int SC_STATUS_PROCESS_INFO = 0;
+        var manager = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (manager == IntPtr.Zero) return null;
+        try
+        {
+            var service = OpenServiceW(manager, "TermService", SERVICE_QUERY_STATUS);
+            if (service == IntPtr.Zero) return null;
+            try
+            {
+                var status = new ServiceStatusProcess();
+                return QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, ref status, Marshal.SizeOf<ServiceStatusProcess>(), out _)
+                    ? (int)status.ProcessId
+                    : null;
+            }
+            finally
+            {
+                CloseServiceHandle(service);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(manager);
+        }
+    }
+
+    /// <summary>
+    /// Whether an unexpected disconnect came from the Remote Desktop service stopping: it ran as
+    /// <paramref name="processIdAtConnect"/> when the session connected and now runs in another process or not at all.
+    /// </summary>
+    public static bool IsTermServiceRestart(int? processIdAtConnect, int? processIdNow)
+        => processIdAtConnect is > 0 && processIdNow is not null && processIdNow != processIdAtConnect;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatusProcess
+    {
+        public uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, ServiceSpecificExitCode, CheckPoint, WaitHint, ProcessId, ServiceFlags;
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenSCManagerW(string? machine, string? database, uint access);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenServiceW(IntPtr manager, string serviceName, uint access);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool QueryServiceStatusEx(IntPtr service, int infoLevel, ref ServiceStatusProcess status, int size, out int needed);
+
+    [DllImport("advapi32.dll")]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+
     public static string DescribeRdpServiceState()
     {
         var parts = new List<string>
@@ -452,6 +510,31 @@ public sealed class ChildSessionEnvironmentService
             return false;
         }
     }
+
+    /// <summary>
+    /// Signs out the session this process runs in. Asks the Remote Desktop service first and, when it cannot
+    /// (it is stopped or restarting), signs out through Windows directly, which does not need that service.
+    /// </summary>
+    public static bool SignOutCurrentSession()
+    {
+        if (TryLogoffCurrentSession(wait: false))
+            return true;
+
+        const uint EWX_LOGOFF = 0x0;
+        const uint EWX_FORCE = 0x4;
+        const uint SHTDN_REASON_FLAG_PLANNED = 0x80000000;
+        try
+        {
+            return ExitWindowsEx(EWX_LOGOFF | EWX_FORCE, SHTDN_REASON_FLAG_PLANNED);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool ExitWindowsEx(uint flags, uint reason);
 
     public static bool TryLogoffCurrentSession(bool wait = false)
     {

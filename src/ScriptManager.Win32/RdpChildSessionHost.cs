@@ -44,6 +44,9 @@ public sealed class RdpChildSessionHost : IDisposable
     public bool IsDesktopReady { get; private set; }
     public bool IsPreviewVisible { get; private set; }
 
+    /// <summary>Whether the preview was shown when the connection last dropped, to restore it on reconnect.</summary>
+    public bool WasPreviewVisibleAtDisconnect { get; private set; }
+
     public event Action<ChildSessionConnectionState, string>? StateChanged;
     public event Action<bool>? PreviewVisibilityChanged;
 
@@ -244,6 +247,7 @@ public sealed class RdpChildSessionHost : IDisposable
             _form.RdpDisconnected += (reason, extReason, desc) =>
             {
                 IsDesktopReady = false;
+                WasPreviewVisibleAtDisconnect = IsPreviewVisible;
                 IsPreviewVisible = false;
                 PreviewVisibilityChanged?.Invoke(false);
                 var detail = string.IsNullOrWhiteSpace(desc)
