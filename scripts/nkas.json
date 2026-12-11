@@ -41,6 +41,12 @@
   "arguments": "",
   "queueExecutable": "toolkit/python.exe",
   "queueArguments": "-u main.py",
+  "queueUpdate": {
+    "executable": "toolkit/python.exe",
+    "arguments": "-u deploy/installer.py",
+    "enabledSetting": "config/deploy.yaml:AutoUpdate",
+    "timeoutSeconds": 600
+  },
   "queueCompletionPattern": "Wait until \\d{4}-\\d{2}-\\d{2}",
   "workingDirectory": ".",
   "outputEncoding": "utf-8",

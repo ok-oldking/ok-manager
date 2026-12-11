@@ -76,6 +76,9 @@ public sealed class ScriptRunAdapterRegistry
         LogHubService? logs = null,
         CancellationToken cancellationToken = default)
     {
+        if (isQueueRun)
+            await QueueUpdateRunner.RunAsync(manifest, installDirectory, logs, cancellationToken).ConfigureAwait(false);
+
         var steamCleanup = await _steamHandoff.PrepareAsync(manifest, target, logs, cancellationToken)
             .ConfigureAwait(false);
 

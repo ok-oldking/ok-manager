@@ -230,6 +230,12 @@ public sealed class ScriptManifest
     public string? QueueArguments { get; set; }
 
     /// <summary>
+    /// Optional updater the queue runs before the project, for projects whose own launcher updates them but whose
+    /// queue run starts the script directly and so skips that update (NKAS, #50).
+    /// </summary>
+    public QueueUpdateStep? QueueUpdate { get; set; }
+
+    /// <summary>
     /// Optional regular expression for projects whose scheduler never exits on its own (such as Alas-based
     /// ones that wait for the next due task). When a line of the queue run's output matches, the queue
     /// stops the program and counts the run as finished successfully.
@@ -305,4 +311,22 @@ public sealed class NetdiskShareLinks
 {
     public string? Baidu { get; set; }
     public string? Quark { get; set; }
+}
+
+/// <summary>An updater run before a queue run; see <see cref="ScriptManifest.QueueUpdate"/>.</summary>
+public sealed class QueueUpdateStep
+{
+    /// <summary>Program to run, relative to the install directory or absolute.</summary>
+    public string Executable { get; set; } = string.Empty;
+
+    public string Arguments { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional "file:key" of a YAML setting (relative to the install directory) that turns the update off when
+    /// it is <c>false</c>, so the project's own auto-update switch is respected, e.g. "config/deploy.yaml:AutoUpdate".
+    /// </summary>
+    public string? EnabledSetting { get; set; }
+
+    /// <summary>The update is stopped after this long and the queue run goes ahead.</summary>
+    public int TimeoutSeconds { get; set; } = 600;
 }
