@@ -3,6 +3,13 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.40 (2026-12-11)
+- Child Session: a panel at the bottom of the sidebar shows the Child Session's state on every page, with Start, View / Hide and Close buttons.
+- Child Session preview: new title-bar buttons: Switch window (opens the window switcher inside the session), Start (presses the Windows key there), Game mouse (lets games that lock the cursor turn the camera with the mouse; hold Alt to free the cursor) and a mute button (starts muted; an existing Child Session must reconnect once for sound to work).
+- Child Session: a Frame Rate option (30 or 60 FPS, applies at the next sign-in), and GPU video encoding with high quality and full color detail, so game text and menus in the preview are sharp.
+- Child Session: asks before starting a Child Session while MuMu is running, because MuMu closes its emulators when another session of the same user logs on; automatic runs show a notification and go ahead (#14, #44).
+- Queue: MaaFramework projects started with autostart (M9A, MaaEnd, MaaFgo, MaaPetit) can pick which saved instance to run.
+
 ## v0.1.39 (2026-12-10)
 - Projects: each card has a ▶ Run button that runs that project's tasks on its own, like the queue does, with a Stop button while it runs; Start Queue is disabled meanwhile. Run Report moved into the ⋯ menu, and the card and queue buttons now show tooltips.
 - Notifications: added a QQ bot channel (OneBot v11, e.g. NapCat or LLOneBot) that sends to QQ users and groups (#38).
