@@ -13,6 +13,10 @@
   "category": "游戏自动化",
   "icon": "icons/maa-bbb.png",
   "homepageUrl": "https://github.com/miaojiuqing/Maa_bbb",
+  "shareLinks": {
+    "baidu": "https://pan.baidu.com/s/1dstabD1Bv7Evm6z-5puziA?pwd=g6jd",
+    "quark": "https://pan.quark.cn/s/46124e7ff8a8"
+  },
   "sources": [
     {
       "type": "MirrorChyan",
