@@ -115,7 +115,7 @@ public sealed class CatalogProjectSupportTests : IDisposable
     public void MxuProjects_CanRunASavedInstance()
     {
         var catalog = LoadCatalog();
-        foreach (var id in new[] { "maafgo", "maaend", "m9a", "maapetit" })
+        foreach (var id in new[] { "maafgo", "maaend", "m9a", "maapetit", "mra" })
             Assert.True(MaaInstanceService.SupportsInstances(catalog.Single(m => m.Id == id)), id);
     }
 
@@ -146,6 +146,71 @@ public sealed class CatalogProjectSupportTests : IDisposable
         Assert.False(maaFgo.SupportsChildSession);
         Assert.Equal(ExecutionSessionMode.MainDesktop, maaFgo.DefaultSessionMode);
         Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaFgo.Icon!)));
+    }
+
+    [Fact]
+    public void MaaBbb_DownloadsWinX64Archive_AndSupportsDirectRunAndChildSession()
+    {
+        var maaBbb = LoadCatalog().Single(m => m.Id == "maa-bbb");
+
+        var sources = maaBbb.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.MirrorChyan, DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("Maa_bbb", sources[0].ResourceId);
+        Assert.Equal("win", sources[0].Os);
+        Assert.Equal("x86_64", sources[0].Arch);
+        Assert.Equal("miaojiuqing/Maa_bbb", sources[1].Repo);
+        Assert.False(sources[1].IncludePrereleases);
+
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "Maa_bbb-android-v1.13.24.apk" },
+            new() { Name = "Maa_bbb-linux-x86_64-v1.13.24.zip" },
+            new() { Name = "Maa_bbb-macos-aarch64-v1.13.24.zip" },
+            new() { Name = "Maa_bbb-win-aarch64-v1.13.24.zip" },
+            new() { Name = "Maa_bbb-win-x86_64-v1.13.24.zip" }
+        };
+        Assert.Equal("Maa_bbb-win-x86_64-v1.13.24.zip", GitHubReleaseService.SelectBestAsset(assets, sources[1].AssetPattern)!.Name);
+
+        Assert.Equal("mab.exe", maaBbb.Executable);
+        var queued = ManifestService.CreateQueueRunManifest(maaBbb);
+        Assert.Equal("mab.exe", queued.Executable);
+        Assert.Equal("--direct-run", queued.Arguments);
+        Assert.Equal("BH3.exe", maaBbb.GameWindow?.Process);
+        Assert.True(maaBbb.RequiresAdmin);
+        Assert.True(maaBbb.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, maaBbb.DefaultSessionMode);
+        Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", maaBbb.Icon!)));
+    }
+
+    [Fact]
+    public void Mra_DownloadsWinX64MxuArchive_AndAutoStartsOnMainDesktop()
+    {
+        var mra = LoadCatalog().Single(m => m.Id == "mra");
+
+        var sources = mra.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.MirrorChyan, DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("MaaJR-MXU", sources[0].ResourceId);
+        Assert.Equal("win", sources[0].Os);
+        Assert.Equal("x86_64", sources[0].Arch);
+        Assert.Equal("Saratoga-Official/MRA", sources[1].Repo);
+
+        // MRA ships three Windows front ends; only the MXU one takes --autostart --quit-after-run.
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "MRA-android-universal-MFWAPP-v3.2.7.apk" },
+            new() { Name = "MRA-win-aarch64-MXU-v3.2.7.zip" },
+            new() { Name = "MRA-win-x86_64-MFAA-v3.2.7.zip" },
+            new() { Name = "MRA-win-x86_64-MXU-v3.2.7.zip" },
+            new() { Name = "MRA-win-x86_64-PiCLI-v3.2.7.zip" }
+        };
+        Assert.Equal("MRA-win-x86_64-MXU-v3.2.7.zip", GitHubReleaseService.SelectBestAsset(assets, sources[1].AssetPattern)!.Name);
+
+        Assert.Equal("MRA.exe", mra.Executable);
+        var queued = ManifestService.CreateQueueRunManifest(mra);
+        Assert.Equal("--autostart --quit-after-run", queued.Arguments);
+        Assert.False(mra.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, mra.DefaultSessionMode);
+        Assert.True(File.Exists(Path.Combine(_repoRoot, "scripts", mra.Icon!)));
     }
 
     public void Dispose()

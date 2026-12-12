@@ -28,9 +28,10 @@ Keep your daily game scripts in one place: install with one click, update automa
 | Star Resonance | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) | Onmyoji | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 | Infinity Nikki | [Whimbox](https://github.com/nikkigallery/Whimbox) | Punishing: Gray Raven | [MAA_Punish](https://github.com/overflow65537/MAA_Punish) |
 | Petit Planet | [MaaPetit](https://github.com/architect9331/MaaPetit) | Fate/Grand Order | [MaaFgo](https://github.com/xlxyvergil/MaaFgo) |
+| Honkai Impact 3rd | [Maa_bbb](https://github.com/miaojiuqing/Maa_bbb) | Warship Girls R | [MRA](https://github.com/Saratoga-Official/MRA) |
 | Any game | [Custom script](getting-started.md#add-a-custom-script) | | |
 
-Every project except M9A, MaaFgo, NIKKEAutoScript, ALAS and BAAH can run in a child session; for MAA and MAA_Punish, that means their PC clients.
+Every project except M9A, MaaFgo, MRA, NIKKEAutoScript, ALAS and BAAH can run in a child session; for MAA, MAA_Punish and Maa_bbb, that means their PC clients.
 
 Your script is not listed? [Add it as a custom script](getting-started.md#add-a-custom-script).
 

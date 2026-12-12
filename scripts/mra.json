@@ -1,0 +1,45 @@
+{
+  "id": "mra",
+  "name": "MRA（战舰少女R小助手）",
+  "description": "战舰少女R 自动化工具（MaaFramework / MXU）。点击启动打开图形界面配置模拟器与任务，队列中自动执行当前实例的任务并在完成后退出。",
+  "nameI18n": {
+    "en": "MRA (Warship Girls R)",
+    "zh-Hant": "MRA（戰艦少女R小助手）"
+  },
+  "descriptionI18n": {
+    "en": "Warship Girls R automation tool (MaaFramework / MXU). Start opens the GUI to configure the emulator and tasks; queue runs the current instance's tasks automatically and exits on completion.",
+    "zh-Hant": "戰艦少女R 自動化工具（MaaFramework / MXU）。點擊啟動開啟圖形介面設定模擬器與任務，佇列中自動執行目前實例的任務並在完成後退出。"
+  },
+  "category": "游戏自动化",
+  "icon": "icons/mra.png",
+  "homepageUrl": "https://github.com/Saratoga-Official/MRA",
+  "sources": [
+    {
+      "type": "MirrorChyan",
+      "resourceId": "MaaJR-MXU",
+      "channel": "stable",
+      "os": "win",
+      "arch": "x86_64",
+      "packageExtension": ".zip",
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    },
+    {
+      "type": "GitHubRelease",
+      "repo": "Saratoga-Official/MRA",
+      "assetPattern": "MRA-win-x86_64-MXU-v*.zip",
+      "includePrereleases": false,
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    }
+  ],
+  "installDirectory": "installed/mra",
+  "executable": "MRA.exe",
+  "arguments": "",
+  "queueArguments": "--autostart --quit-after-run",
+  "queueFailurePattern": "任务启动失败|任務啟動失敗|Failed to start tasks",
+  "workingDirectory": "",
+  "requiresAdmin": false,
+  "supportsChildSession": false,
+  "defaultSessionMode": "MainDesktop"
+}

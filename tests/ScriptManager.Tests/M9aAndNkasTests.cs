@@ -221,6 +221,7 @@ public sealed class M9aAndNkasTests : IDisposable
     [InlineData("maafgo")]
     [InlineData("m9a")]
     [InlineData("maapetit")]
+    [InlineData("mra")]
     public void MxuManifests_FailOnMxuStartFailure(string id)
     {
         var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
