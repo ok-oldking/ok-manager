@@ -1749,7 +1749,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// MuMu closes its running emulator instances when a Child Session logs on (see <see cref="MuMuChildSessionCheck"/>).
+    /// MuMu closes its running emulator instances when a Child Session logs on (see <see cref="MuMuChildSessionCheck"/>)
+    /// unless its remote service can be paused for the logon, as the controller does.
     /// Before a user-started run or connection asks to continue; before an automatic run only warns with a
     /// Windows notification. False when the user chose not to continue. No-op once a Child Session is logged on.
     /// </summary>
@@ -1757,7 +1758,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         var childSessionActive = _childController.IsAgentConnected
             || _childController.ConnectionState == ChildSessionConnectionState.Connected;
-        if (!MuMuChildSessionCheck.ShouldWarn(childSessionActive, MuMuChildSessionCheck.IsMuMuInstanceRunning))
+        if (!MuMuChildSessionCheck.ShouldWarn(childSessionActive, MuMuChildSessionCheck.IsMuMuInstanceRunning,
+                MuMuRemoteServicePause.IsServiceInstalled))
             return true;
 
         if (isAutomatic)

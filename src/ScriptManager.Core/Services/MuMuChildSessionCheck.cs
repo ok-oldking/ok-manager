@@ -6,7 +6,8 @@ namespace ScriptManager.Core.Services;
 /// MuMu Player (verified on 6.8.8) closes every running emulator instance a few seconds after a new Windows
 /// session of the same user logs on: its remote-access backend (MuMuRemoteBackend) restarts on the logon and
 /// shuts the players down through MuMu's own gateway. Logging a Child Session on therefore stops MuMu instances
-/// on the main desktop. This finds running MuMu instances so the user can be warned before that happens.
+/// on the main desktop. OK-Manager pauses that service for the logon (MuMuRemoteServicePause); this finds running
+/// MuMu instances so the user can be warned when it cannot.
 /// </summary>
 public static class MuMuChildSessionCheck
 {
@@ -41,10 +42,11 @@ public static class MuMuChildSessionCheck
 
     /// <summary>
     /// Whether to warn before a run or the Connect button may log a Child Session on: only when no Child Session
-    /// is logged on yet (reusing one does not log on again) and a MuMu instance is running.
+    /// is logged on yet (reusing one does not log on again), a MuMu instance is running and MuMu's remote service
+    /// cannot be paused for the logon (an older MuMu without it, whose behaviour is unverified).
     /// </summary>
-    public static bool ShouldWarn(bool childSessionActive, Func<bool> isMuMuRunning)
-        => !childSessionActive && isMuMuRunning();
+    public static bool ShouldWarn(bool childSessionActive, Func<bool> isMuMuRunning, Func<bool> canPauseRemoteService)
+        => !childSessionActive && isMuMuRunning() && !canPauseRemoteService();
 
     private static int CountProcesses(string name)
     {

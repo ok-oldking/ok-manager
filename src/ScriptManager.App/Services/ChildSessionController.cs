@@ -21,6 +21,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     private readonly OwnedChildSessionTracker _ownedSessionTracker;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private StartupAppsLogonGuard? _startupGuard;
+    private MuMuRemoteServicePause? _mumuPause;
     private int? _termServicePidAtConnect;
     private CancellationTokenSource? _reconnectCts;
 
@@ -60,6 +61,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         // A previous run may have crashed while startup apps were suppressed or while a child session was open.
         if (!StartupAppsLogonGuard.RestorePending())
             _logs.LogWarning("child-session", "部分开机启动项或计划任务未能恢复，将在下次启动时重试。", "子会话");
+        MuMuRemoteServicePause.RestorePending(msg => _logs.LogInfo("child-session", msg, "子会话"));
 
         CleanupOrphanedOwnedSessions();
 
@@ -413,6 +415,13 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             if (_startupGuard.FailedTasks.Count > 0)
                 _logs.LogWarning("child-session", $"未能临时禁用计划任务: {string.Join(", ", _startupGuard.FailedTasks)}", "子会话");
 
+            // MuMu shuts its running emulators down when a session logs on, unless its remote service is
+            // paused for the logon (#14). Resumed once the agent is up, or when connecting fails.
+            _mumuPause?.Dispose();
+            _mumuPause = MuMuRemoteServicePause.PauseIfNeeded(
+                msg => _logs.LogInfo("child-session", msg, "子会话"),
+                msg => _logs.LogWarning("child-session", msg, "子会话"));
+
             await _rdpHost.ConnectAsync(width, height, matchPrimary, showPreview, cancellationToken, credential).ConfigureAwait(false);
 
             // Wait until the child session is ready (no timeout while waiting on user authentication/login).
@@ -497,6 +506,8 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             {
                 throw new TimeoutException($"子会话代理已启动，但在 {waitSeconds} 秒内未通过命名管道连接回主程序。");
             }
+
+            ResumeMuMuRemoteService();
         }
         catch
         {
@@ -519,10 +530,17 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         }
     }
 
+    private void ResumeMuMuRemoteService()
+    {
+        _mumuPause?.Dispose();
+        _mumuPause = null;
+    }
+
     private async Task DisconnectInternalAsync()
     {
         _startupGuard?.Dispose();
         _startupGuard = null;
+        ResumeMuMuRemoteService();
 
         var childSessionId = _pipeHost.AgentSessionId ?? ChildSessionEnvironmentService.TryGetChildSessionId();
         var hasActiveConnection = _pipeHost.IsAgentConnected
@@ -749,6 +767,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         CancelPendingReconnect();
         _startupGuard?.Dispose();
         _startupGuard = null;
+        ResumeMuMuRemoteService();
         _pipeHost.Dispose();
         _rdpHost.Dispose();
         _lifecycleLock.Dispose();

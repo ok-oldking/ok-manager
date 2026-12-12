@@ -29,13 +29,16 @@ public sealed class MuMuChildSessionCheckTests
     }
 
     [Theory]
-    [InlineData(false, true, true)]
-    [InlineData(false, false, false)]
-    [InlineData(true, true, false)]
-    public void WarnsOnlyBeforeANewLogonWithMuMuRunning(bool childSessionActive, bool mumuRunning, bool expected)
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, true, false)] // the remote service is paused for the logon (#14)
+    public void WarnsOnlyBeforeANewLogonWithMuMuRunningThatCannotBeProtected(
+        bool childSessionActive, bool mumuRunning, bool canPause, bool expected)
     {
         var checkedMuMu = false;
-        var result = MuMuChildSessionCheck.ShouldWarn(childSessionActive, () => { checkedMuMu = true; return mumuRunning; });
+        var result = MuMuChildSessionCheck.ShouldWarn(childSessionActive, () => { checkedMuMu = true; return mumuRunning; },
+            () => canPause);
 
         Assert.Equal(expected, result);
         // An active Child Session skips the process scan entirely.
