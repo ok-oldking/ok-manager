@@ -3,6 +3,12 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.45 (2026-12-13)
+- New projects: Maa_bbb (Honkai Impact 3rd) and MRA (Warship Girls R). Maa_bbb runs on the main desktop by default and can run its PC client in a Child Session; the queue runs its current configuration (turn on exit-after-run in Maa_bbb's settings). MRA uses its MXU build and runs on the main desktop. Both install from Mirror酱 or GitHub and have Baidu and Quark download links (#57, #58).
+- Queue: MaaEnd, MaaFgo, M9A, MaaPetit and MRA stop and count the run as failed when MXU reports 「任务启动失败」 (for example, no tasks enabled in the instance), so the queue moves on instead of waiting forever (#56).
+- Logs: Export Logs now saves a .zip, which can be attached to GitHub issues directly (#56).
+- Child Session: the preview no longer uses Remote Desktop's persistent bitmap cache. A stale cache could draw text and icons from the wrong tiles, turning the preview into blocky garbage over an intact wallpaper.
+
 ## v0.1.44 (2026-12-12)
 - Child Session: MuMu Player no longer closes its running emulators when a Child Session logs on. OK-Manager pauses MuMu's remote service (MuMuRemoteService) for the logon and starts it again right after, so MAA or ALAS keep running on the main desktop; the warning before connecting now only shows when that service cannot be found (#14, #44).
 - Schedule: the daily queue runs once every day, also after a missed time: a run missed while the PC was off or asleep, or OK-Manager was closed, starts as soon as OK-Manager runs again (only the latest missed run, once). A project already running on its own makes the run wait instead of dropping it.
