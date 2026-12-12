@@ -3094,6 +3094,20 @@ public sealed class RdpChildSessionHost : IDisposable
                 DiagnosticLog?.Invoke($"配置 NetworkConnectionType 失败（忽略）: {ex.Message}");
             }
 
+            try
+            {
+                // No persistent bitmap cache (%LOCALAPPDATA%\Microsoft\Terminal Server Client\Cache). The client
+                // offers its tiles to the session at connect; when that file is stale or damaged, text and icons
+                // are drawn from the wrong tiles and the preview turns to blocky garbage over an intact wallpaper.
+                // Loopback has no bandwidth to save, so the cache only adds that risk.
+                dynamic adv = rdp.AdvancedSettings9;
+                adv.BitmapPersistence = 0;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"关闭 RDP 持久位图缓存失败（忽略）: {ex.Message}");
+            }
+
             TryEnableCredentialSaving(rdp);
             LayoutViewport();
 
