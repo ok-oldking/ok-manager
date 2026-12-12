@@ -193,24 +193,28 @@ public sealed class ManifestService
             JsonSerializer.Serialize(manifest, JsonOptions), JsonOptions)!;
         copy.ManifestPath = manifest.ManifestPath;
         copy.CompletionLogPattern = manifest.CompletionLogPattern;
+        copy.FailureLogPattern = manifest.FailureLogPattern;
         return copy;
     }
 
     /// <summary>
     /// The manifest the queue runs when no ok-script task is chosen: <paramref name="manifest"/> with its
     /// <see cref="ScriptManifest.QueueExecutable"/> / <see cref="ScriptManifest.QueueArguments"/> applied,
-    /// and <see cref="ScriptManifest.QueueCompletionPattern"/> in effect, or <paramref name="manifest"/>
-    /// itself when it sets none of them.
+    /// and <see cref="ScriptManifest.QueueCompletionPattern"/> / <see cref="ScriptManifest.QueueFailurePattern"/>
+    /// in effect, or <paramref name="manifest"/> itself when it sets none of them.
     /// </summary>
     public static ScriptManifest CreateQueueRunManifest(ScriptManifest manifest)
     {
         if (string.IsNullOrWhiteSpace(manifest.QueueExecutable) && manifest.QueueArguments is null &&
-            string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern))
+            string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern) &&
+            string.IsNullOrWhiteSpace(manifest.QueueFailurePattern))
             return manifest;
 
         var copy = Clone(manifest);
         if (!string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern))
             copy.CompletionLogPattern = manifest.QueueCompletionPattern;
+        if (!string.IsNullOrWhiteSpace(manifest.QueueFailurePattern))
+            copy.FailureLogPattern = manifest.QueueFailurePattern;
         if (!string.IsNullOrWhiteSpace(manifest.QueueExecutable))
         {
             copy.Executable = manifest.QueueExecutable;

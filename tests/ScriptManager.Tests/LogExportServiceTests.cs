@@ -56,7 +56,7 @@ public class LogExportServiceTests : IDisposable
 
         Assert.False(result.UsedTempFallback);
         Assert.StartsWith(downloadsDir, result.ArchivePath, StringComparison.OrdinalIgnoreCase);
-        Assert.EndsWith(".7z", result.ArchivePath, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".zip", result.ArchivePath, StringComparison.OrdinalIgnoreCase);
         Assert.True(File.Exists(result.ArchivePath));
         Assert.Equal(new DateOnly(2026, 12, 5), result.ExportedDate);
         Assert.Equal(2, result.LogFileCount);

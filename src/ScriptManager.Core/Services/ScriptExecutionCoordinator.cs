@@ -59,7 +59,13 @@ public sealed class ScriptExecutionCoordinator
             throw;
         }
 
-        if (completion is { Matched: true } && result.WasCancelled && !cancellationToken.IsCancellationRequested)
+        if (completion is { FailureLine: { } failureLine } && !cancellationToken.IsCancellationRequested)
+        {
+            var error = $"脚本报告无法开始任务，已结束脚本：{failureLine}";
+            _logs.LogError(manifest.Id, error, "调度器");
+            result = result with { ExitCode = result.ExitCode == 0 ? -1 : result.ExitCode, WasCancelled = false, ErrorMessage = error };
+        }
+        else if (completion is { Matched: true } && result.WasCancelled && !cancellationToken.IsCancellationRequested)
         {
             _logs.LogInfo(manifest.Id, "已按完成标志结束脚本，本次运行视为成功。", "调度器");
             result = result with { ExitCode = 0, WasCancelled = false, ErrorMessage = null };
@@ -70,57 +76,87 @@ public sealed class ScriptExecutionCoordinator
 
     /// <summary>
     /// Stops a run once its output matches <see cref="ScriptManifest.CompletionLogPattern"/>, for programs
-    /// that keep running after their work is done.
+    /// that keep running after their work is done, or <see cref="ScriptManifest.FailureLogPattern"/>, for
+    /// programs that keep running after saying they will do nothing (MXU's 「没有启用的任务」, #56).
     /// </summary>
     private sealed class CompletionWatcher : IDisposable
     {
         private readonly ScriptManifest _manifest;
         private readonly IScriptSessionRunner _runner;
         private readonly LogHubService _logs;
-        private readonly System.Text.RegularExpressions.Regex _pattern;
+        private readonly System.Text.RegularExpressions.Regex? _pattern;
+        private readonly System.Text.RegularExpressions.Regex? _failurePattern;
         private int _matched;
+        private string? _failureLine;
 
-        private CompletionWatcher(ScriptManifest manifest, IScriptSessionRunner runner, LogHubService logs, System.Text.RegularExpressions.Regex pattern)
+        private CompletionWatcher(
+            ScriptManifest manifest,
+            IScriptSessionRunner runner,
+            LogHubService logs,
+            System.Text.RegularExpressions.Regex? pattern,
+            System.Text.RegularExpressions.Regex? failurePattern)
         {
             _manifest = manifest;
             _runner = runner;
             _logs = logs;
             _pattern = pattern;
+            _failurePattern = failurePattern;
             _logs.EntryLogged += OnEntry;
         }
 
-        public bool Matched => Volatile.Read(ref _matched) == 1;
+        /// <summary>A line matched the completion pattern (and none the failure pattern before it).</summary>
+        public bool Matched => Volatile.Read(ref _matched) == 1 && FailureLine is null;
+
+        /// <summary>The output line that matched the failure pattern, if one did first.</summary>
+        public string? FailureLine => Volatile.Read(ref _failureLine);
 
         public static CompletionWatcher? TryStart(ScriptManifest manifest, IScriptSessionRunner runner, LogHubService logs)
         {
-            if (string.IsNullOrWhiteSpace(manifest.CompletionLogPattern)) return null;
+            var pattern = TryCreate(manifest, manifest.CompletionLogPattern, "完成标志", logs);
+            var failurePattern = TryCreate(manifest, manifest.FailureLogPattern, "失败标志", logs);
+            return pattern is null && failurePattern is null
+                ? null
+                : new CompletionWatcher(manifest, runner, logs, pattern, failurePattern);
+        }
+
+        private static System.Text.RegularExpressions.Regex? TryCreate(ScriptManifest manifest, string? pattern, string label, LogHubService logs)
+        {
+            if (string.IsNullOrWhiteSpace(pattern)) return null;
             try
             {
-                var regex = new System.Text.RegularExpressions.Regex(
-                    manifest.CompletionLogPattern,
+                return new System.Text.RegularExpressions.Regex(
+                    pattern,
                     System.Text.RegularExpressions.RegexOptions.CultureInvariant,
                     TimeSpan.FromSeconds(1));
-                return new CompletionWatcher(manifest, runner, logs, regex);
             }
             catch (ArgumentException ex)
             {
-                logs.LogWarning(manifest.Id, $"完成标志「{manifest.CompletionLogPattern}」不是有效的正则表达式：{ex.Message}", "调度器");
+                logs.LogWarning(manifest.Id, $"{label}「{pattern}」不是有效的正则表达式：{ex.Message}", "调度器");
                 return null;
             }
         }
 
+        private static bool IsMatch(System.Text.RegularExpressions.Regex? pattern, string line)
+        {
+            if (pattern is null) return false;
+            try { return pattern.IsMatch(line); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return false; }
+        }
+
         private void OnEntry(LogEntry entry)
         {
-            if (Matched || entry.Level is not (LogLevelKind.StdOut or LogLevelKind.StdErr) ||
+            if (Volatile.Read(ref _matched) == 1 || entry.Level is not (LogLevelKind.StdOut or LogLevelKind.StdErr) ||
                 !string.Equals(entry.ScriptId, _manifest.Id, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            bool isMatch;
-            try { isMatch = _pattern.IsMatch(entry.Message); }
-            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return; }
-            if (!isMatch || Interlocked.Exchange(ref _matched, 1) == 1) return;
+            var failed = IsMatch(_failurePattern, entry.Message);
+            if (!failed && !IsMatch(_pattern, entry.Message)) return;
+            if (failed) Volatile.Write(ref _failureLine, entry.Message.Trim());
+            if (Interlocked.Exchange(ref _matched, 1) == 1) return;
 
-            _logs.LogInfo(_manifest.Id, "检测到完成标志，所有到期任务已执行完毕，正在结束脚本...", "调度器");
+            _logs.LogInfo(_manifest.Id, failed
+                ? "检测到失败标志，脚本不会执行任何任务，正在结束脚本..."
+                : "检测到完成标志，所有到期任务已执行完毕，正在结束脚本...", "调度器");
             _ = Task.Run(async () =>
             {
                 try { await _runner.StopAsync(_manifest.Id).ConfigureAwait(false); }

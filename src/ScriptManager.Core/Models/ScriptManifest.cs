@@ -250,6 +250,20 @@ public sealed class ScriptManifest
     public string? CompletionLogPattern { get; set; }
 
     /// <summary>
+    /// Optional regular expression for a queue run's output saying the program will not do any work, such as
+    /// MXU's 「任务启动失败: 没有启用的任务」 (#56): MXU then stays open instead of quitting, and the queue
+    /// would wait on it forever. When a line matches, the queue stops the program and counts the run as failed.
+    /// </summary>
+    public string? QueueFailurePattern { get; set; }
+
+    /// <summary>
+    /// The failure pattern in effect for this run: <see cref="QueueFailurePattern"/> on the manifest built by
+    /// <c>ManifestService.CreateQueueRunManifest</c>, null otherwise (e.g. the Start button).
+    /// </summary>
+    [JsonIgnore]
+    public string? FailureLogPattern { get; set; }
+
+    /// <summary>
     /// The game window to screenshot for run reports, e.g. { "process": "StarRail.exe" }. Null when the
     /// game has no fixed window (only the project's own window is captured then).
     /// </summary>

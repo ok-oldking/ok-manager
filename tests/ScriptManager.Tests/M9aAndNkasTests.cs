@@ -192,6 +192,46 @@ public sealed class M9aAndNkasTests : IDisposable
     }
 
     [Fact]
+    public async Task Coordinator_StopsRunOnFailureLine_AndCountsItAsFailed()
+    {
+        using var runner = new MainDesktopScriptRunner(_paths, _logs, new Win32ProcessJobFactory());
+        var coordinator = new ScriptExecutionCoordinator(new IScriptSessionRunner[] { runner }, _logs);
+        var manifest = new ScriptManifest
+        {
+            Id = "mxu-demo",
+            Name = "MXU demo",
+            InstallDirectory = Environment.SystemDirectory,
+            Executable = "cmd.exe",
+            // MXU keeps running after refusing to start, so without the failure pattern the queue would wait (#56).
+            QueueArguments = "/c echo Failed to start tasks: No enabled tasks & ping -n 60 127.0.0.1 >nul & exit /b 0",
+            QueueFailurePattern = "任务启动失败|任務啟動失敗|Failed to start tasks"
+        };
+
+        var watch = Stopwatch.StartNew();
+        var result = await coordinator.RunAsync(ManifestService.CreateQueueRunManifest(manifest), ExecutionSessionMode.MainDesktop);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"took {watch.Elapsed}");
+        Assert.False(result.WasCancelled);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("No enabled tasks", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("maaend")]
+    [InlineData("maafgo")]
+    [InlineData("m9a")]
+    [InlineData("maapetit")]
+    public void MxuManifests_FailOnMxuStartFailure(string id)
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        File.Copy(Path.Combine(repoRoot, "scripts", id + ".json"), Path.Combine(_paths.ScriptsDirectory, id + ".json"), overwrite: true);
+        var manifest = new ManifestService(_paths).LoadAll().Manifests.Single(m => m.Id == id);
+        var pattern = new System.Text.RegularExpressions.Regex(manifest.QueueFailurePattern!);
+        Assert.Matches(pattern, "[2026-12-12 11:06:51.727] 任务启动失败: 没有启用的任务");
+        Assert.Equal(manifest.QueueFailurePattern, ManifestService.CreateQueueRunManifest(manifest).FailureLogPattern);
+    }
+
+    [Fact]
     public async Task Coordinator_StopWithoutCompletionLine_StaysCancelled()
     {
         using var runner = new MainDesktopScriptRunner(_paths, _logs, new Win32ProcessJobFactory());

@@ -15,7 +15,7 @@ public sealed record LogExportResult(
     bool UsedTempFallback);
 
 /// <summary>
-/// Exports the latest day's logs and run reports into a .7z archive, keeping the resulting
+/// Exports the latest day's logs and run reports into a .zip archive (GitHub issues accept .zip, not .7z), keeping the resulting
 /// archive within a configurable size budget (default 20 MB) by pruning reports first.
 /// </summary>
 public static class LogExportService
@@ -86,7 +86,7 @@ public static class LogExportService
 
         var (outputDir, usedTempFallback) = ResolveExportDirectory(downloadsDirectoryOverride);
         var stamp = (now ?? DateTimeOffset.Now).ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var archivePath = Path.Combine(outputDir, $"ok-manager-logs-{stamp}.7z");
+        var archivePath = Path.Combine(outputDir, $"ok-manager-logs-{stamp}.zip");
 
         var stagingRoot = Path.Combine(Path.GetTempPath(), $"ok-manager-log-export-{Guid.NewGuid():N}");
         var stagingLogsDir = Path.Combine(stagingRoot, "logs");
@@ -122,7 +122,7 @@ public static class LogExportService
             }
 
             var droppedReports = 0;
-            CreateSevenZipArchive(stagingRoot, archivePath);
+            CreateZipArchive(stagingRoot, archivePath);
             var archiveSize = new FileInfo(archivePath).Length;
 
             // If over the size limit, prioritize removing report folders (oldest first).
@@ -137,7 +137,7 @@ public static class LogExportService
                     TryDeleteDirectory(stagingReportsDir);
                 }
 
-                CreateSevenZipArchive(stagingRoot, archivePath);
+                CreateZipArchive(stagingRoot, archivePath);
                 archiveSize = new FileInfo(archivePath).Length;
             }
 
@@ -145,7 +145,7 @@ public static class LogExportService
             if (archiveSize > maxArchiveSizeBytes && Directory.Exists(stagingReportsDir))
             {
                 TryDeleteDirectory(stagingReportsDir);
-                CreateSevenZipArchive(stagingRoot, archivePath);
+                CreateZipArchive(stagingRoot, archivePath);
                 archiveSize = new FileInfo(archivePath).Length;
             }
 
@@ -159,7 +159,7 @@ public static class LogExportService
                 stagedLogs.Remove(victim);
                 TryDeleteFile(victim);
 
-                CreateSevenZipArchive(stagingRoot, archivePath);
+                CreateZipArchive(stagingRoot, archivePath);
                 archiveSize = new FileInfo(archivePath).Length;
             }
 
@@ -242,7 +242,7 @@ public static class LogExportService
         return string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, "Downloads");
     }
 
-    private static void CreateSevenZipArchive(string stagingRoot, string outputArchivePath)
+    private static void CreateZipArchive(string stagingRoot, string outputArchivePath)
     {
         TryDeleteFile(outputArchivePath);
 
@@ -268,7 +268,7 @@ public static class LogExportService
         psi.ArgumentList.Add("logs");
 
         using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("Failed to start tar.exe to create .7z archive.");
+            ?? throw new InvalidOperationException("Failed to start tar.exe to create .zip archive.");
 
         var stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
@@ -276,7 +276,7 @@ public static class LogExportService
         if (proc.ExitCode != 0 || !File.Exists(outputArchivePath))
         {
             throw new InvalidOperationException(
-                $"Creating .7z archive failed (exit {proc.ExitCode}): {stderr.Trim()}");
+                $"Creating .zip archive failed (exit {proc.ExitCode}): {stderr.Trim()}");
         }
     }
 
