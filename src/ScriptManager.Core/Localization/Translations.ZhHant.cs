@@ -720,11 +720,10 @@ internal static partial class Translations
         ["Sched_QueueSummaryAuto"] = "自動執行：{0}",
         ["Sched_WarnQueueEmpty"] = "佇列為空。請在專案卡片上選擇要執行的任務，否則自動執行時無事可做。",
         ["Sched_WarnWakeTimersOff"] = "Windows 喚醒計時器已關閉，電腦不會為定時執行而喚醒。請在下方「喚醒電腦」中開啟。",
-        ["Sched_WarnNoAutoStart"] = "只有 OK腳本管家 正在執行時定時才會生效。建議開啟「開機自動啟動」，重新開機後也能自動執行。",
         ["Sched_WarnShutdownWake"] = "關機後的電腦無法被定時喚醒。如需為下次定時執行喚醒，請選擇「睡眠」或「休眠」。",
         ["Sched_DailyTimeLabel"] = "執行時間",
         ["Sched_TimesTitle"] = "每天定時執行",
-        ["Sched_TimesDesc"] = "每天在下方時間啟動佇列。錯過超過 10 分鐘（電腦關機或睡眠）的定時將被略過。",
+        ["Sched_TimesDesc"] = "每天在下方時間啟動佇列，OK腳本管家 已關閉時也會執行。因電腦關機或睡眠而錯過的定時，會在回到 Windows 後立即補跑。",
         ["Sched_StartupTitle"] = "啟動 OK腳本管家 時",
         ["Sched_AutoRunTitle"] = "自動執行佇列",
         ["Sched_AutoRunDesc"] = "每天最多一次，一天的開始以設定中的「每日重新整理時間」為準。可與上方定時同時使用。",
@@ -771,7 +770,7 @@ internal static partial class Translations
         ["Sched_PowerSkippedBusy"] = "已略過電源操作：倒數期間有任務開始執行。",
         ["Sched_PowerExecutingLog"] = "正在進行電源操作：{0}。",
         ["Sched_PowerFailed"] = "{0}失敗: {1}",
-        ["Sched_SkippedBusyLog"] = "已略過 {0} 的定時執行：佇列或專案正在執行。",
+        ["Sched_SkippedBusyLog"] = "{0} 的定時執行正在等待：有專案正在執行，結束後再啟動佇列。",
         ["Sched_SkippedEmptyLog"] = "已略過 {0} 的定時執行：佇列為空。",
         ["Sched_SkippedDoneLog"] = "已略過 {0} 的定時執行：佇列中的專案今天都已完成。",
         ["Sched_TriggeredLog"] = "開始定時執行佇列（{0}）。",

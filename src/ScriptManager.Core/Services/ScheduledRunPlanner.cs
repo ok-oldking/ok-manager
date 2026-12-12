@@ -13,10 +13,11 @@ public sealed record WakeTrigger(TimeSpan TimeOfDay, IReadOnlyList<DayOfWeek> Da
 public static class ScheduledRunPlanner
 {
     /// <summary>
-    /// How late a scheduled run may still start. Covers a short sleep, a slow resume or the app starting
-    /// a little after the slot; a run missed by more (a night with the PC off) is skipped, not caught up.
+    /// How far back a missed scheduled run is still caught up. A run missed while the PC was off or asleep,
+    /// or while OK-Manager was closed, starts as soon as OK-Manager is running again; only the latest missed
+    /// run starts, once. A week covers every weekday of a weekly schedule.
     /// </summary>
-    public static readonly TimeSpan MissedRunGrace = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan CatchUpWindow = TimeSpan.FromDays(7);
 
     public static readonly int[] WakeLeadMinuteOptions = { 1, 2, 5, 10 };
 

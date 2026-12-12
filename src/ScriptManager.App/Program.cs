@@ -71,6 +71,20 @@ sealed class Program
             return 0;
         }
 
+        // Started by that task to catch up a run the user already did today (and then exited): stay closed.
+        if (isWake)
+        {
+            var state = new StateStoreService(new AppPaths()).Load();
+            if (QueueAutoRunScheduler.ShouldSkipAutoStart(
+                    state.LastCompletedQueueLogicalDate,
+                    state.LastExitedAfterQueueLogicalDate,
+                    DateTimeOffset.Now,
+                    state.DailyResetHour))
+            {
+                return 0;
+            }
+        }
+
         // Started by the in-app updater: wait for the previous instance to exit before taking over.
         var acquireTimeout = TimeSpan.Zero;
         if (args.Length >= 2 &&

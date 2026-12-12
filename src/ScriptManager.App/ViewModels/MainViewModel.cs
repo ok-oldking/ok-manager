@@ -57,6 +57,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private KeepAwakeHold? _queueKeepAwake;
     private KeepAwakeHold? _preRunKeepAwake;
     private bool _isScheduleCheckActive;
+    private DateTime? _scheduleWaitLoggedSlot;
     private Task? _initializeTask;
     private Task<ManifestLoadResult>? _manifestLoadTask;
     private bool _manifestsApplied;
@@ -300,21 +301,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Creates, updates or removes the Task Scheduler task that wakes the PC before scheduled runs.</summary>
+    /// <summary>
+    /// Creates, updates or removes the Task Scheduler task that starts OK-Manager (and, with wake on,
+    /// wakes the PC) before scheduled runs, so they also happen while OK-Manager is closed.
+    /// </summary>
     private async Task SyncWakeTaskAsync()
     {
         if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
             return;
 
         var s = AppState.Scheduling;
-        var triggers = s.WakeToRun
-            ? ScheduledRunPlanner.BuildWakeTriggers(s.Times, s.WakeLeadMinutes)
-            : Array.Empty<WakeTrigger>();
+        var triggers = ScheduledRunPlanner.BuildWakeTriggers(s.Times, s.WakeLeadMinutes);
+        var wake = s.WakeToRun;
 
         await _wakeSyncGate.WaitAsync();
         try
         {
-            var (success, error) = await Task.Run(() => _wakeTaskService.Sync(triggers));
+            var (success, error) = await Task.Run(() => _wakeTaskService.Sync(triggers, wake));
             var message = success || string.IsNullOrWhiteSpace(error) ? string.Empty : Loc.Format("Sched_WakeSyncFailed", error);
             await Dispatcher.UIThread.InvokeAsync(() => SchedulingVm.WakeError = message);
             if (!success && !string.IsNullOrWhiteSpace(error))
@@ -2168,18 +2171,31 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             else
                 ReleasePreRunKeepAwake();
 
-            if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.MissedRunGrace) is not { } due)
+            if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.CatchUpWindow) is not { } due)
                 return;
 
-            s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
-            var dueText = due.ToString("HH:mm");
+            var dueText = due.Date == now.Date ? due.ToString("HH:mm") : due.ToString("MM-dd HH:mm");
 
-            if (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))
+            // The queue is already running: that is this run.
+            if (QueueVm.IsQueueRunning)
             {
+                s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
                 await StateStore.SaveAsync(AppState);
-                _logHub.LogInfo("system", Loc.Format("Sched_SkippedBusyLog", dueText), Loc.Get("Common_System"));
                 return;
             }
+
+            // A project is running on its own: the run waits for it (checked again every 15 seconds).
+            if (ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))
+            {
+                if (_scheduleWaitLoggedSlot != due)
+                {
+                    _scheduleWaitLoggedSlot = due;
+                    _logHub.LogInfo("system", Loc.Format("Sched_SkippedBusyLog", dueText), Loc.Get("Common_System"));
+                }
+                return;
+            }
+
+            s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
 
             if (QueueVm.PendingCount == 0)
             {

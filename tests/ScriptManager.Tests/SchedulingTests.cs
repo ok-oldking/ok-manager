@@ -42,25 +42,27 @@ public sealed class SchedulingTests
     }
 
     [Fact]
-    public void FindDueSlot_FiresOnceWithinGraceAndNeverForOldSlots()
+    public void FindDueSlot_FiresOnceAndCatchesUpMissedRuns()
     {
         var times = new[] { At("04:30") };
-        var grace = ScheduledRunPlanner.MissedRunGrace;
+        var window = ScheduledRunPlanner.CatchUpWindow;
+        var sunday = ScheduledRunPlanner.FormatSlot(Monday.AddDays(-1).AddHours(4.5));
 
-        Assert.Null(ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(29), null, grace));
+        Assert.Null(ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(29), sunday, window));
 
-        var due = ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(30), null, grace);
+        var due = ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(30), sunday, window);
         Assert.Equal(Monday.AddHours(4.5), due);
 
-        // Already fired: not again.
+        // Already fired: not again that day.
         var fired = ScheduledRunPlanner.FormatSlot(due!.Value);
-        Assert.Null(ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(35), fired, grace));
+        Assert.Null(ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(23), fired, window));
 
-        // Woke up late but within the grace period: still runs.
-        Assert.Equal(Monday.AddHours(4.5), ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(4).AddMinutes(39), null, grace));
+        // PC off or app closed at 04:30: runs when OK-Manager is running again, the same day...
+        Assert.Equal(Monday.AddHours(4.5), ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(15), sunday, window));
 
-        // Missed by more than the grace period (PC was off): skipped.
-        Assert.Null(ScheduledRunPlanner.FindDueSlot(times, Monday.AddHours(5), null, grace));
+        // ...or days later, once, for the latest missed slot only.
+        Assert.Equal(Monday.AddDays(2).AddHours(4.5), ScheduledRunPlanner.FindDueSlot(times, Monday.AddDays(2).AddHours(9), sunday, window));
+        Assert.Equal(Monday.AddDays(1).AddHours(4.5), ScheduledRunPlanner.FindDueSlot(times, Monday.AddDays(2).AddHours(4), sunday, window));
     }
 
     [Fact]
@@ -68,7 +70,7 @@ public sealed class SchedulingTests
     {
         var times = new[] { At("00:05", DayOfWeek.Tuesday) };
         var tuesday = Monday.AddDays(1);
-        Assert.Equal(tuesday.AddMinutes(5), ScheduledRunPlanner.FindDueSlot(times, tuesday.AddMinutes(6), "2026-12-06T00:05", ScheduledRunPlanner.MissedRunGrace));
+        Assert.Equal(tuesday.AddMinutes(5), ScheduledRunPlanner.FindDueSlot(times, tuesday.AddMinutes(6), "2026-12-06T00:05", ScheduledRunPlanner.CatchUpWindow));
     }
 
     [Fact]
@@ -155,6 +157,7 @@ public sealed class SchedulingTests
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
         Assert.Equal("true", doc.Descendants(ns + "Settings").Single().Element(ns + "WakeToRun")?.Value);
+        Assert.Equal("true", doc.Descendants(ns + "Settings").Single().Element(ns + "StartWhenAvailable")?.Value);
         Assert.Equal("InteractiveToken", doc.Descendants(ns + "Principal").Single().Element(ns + "LogonType")?.Value);
         Assert.Equal("--wake", doc.Descendants(ns + "Exec").Single().Element(ns + "Arguments")?.Value);
 

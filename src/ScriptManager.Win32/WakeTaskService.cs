@@ -7,18 +7,20 @@ using ScriptManager.Core.Services;
 namespace ScriptManager.Win32;
 
 /// <summary>
-/// Wakes this PC from sleep or hibernation before scheduled queue runs, through a Windows Task Scheduler
-/// task with "Wake the computer to run this task". The task starts OK-Manager with
-/// <see cref="WakeArgument"/>: the new process exits at once if OK-Manager is already running, and
-/// otherwise starts it so the scheduled run can happen.
+/// Starts OK-Manager shortly before scheduled queue runs, through a Windows Task Scheduler task, so a
+/// run happens also when OK-Manager was closed. With wake on, the task also wakes the PC from sleep or
+/// hibernation ("Wake the computer to run this task"). A start missed while the PC was off or asleep
+/// happens as soon as it is available again, and OK-Manager then catches up the missed run. The task starts
+/// OK-Manager with <see cref="WakeArgument"/>: the new process exits at once if OK-Manager is already
+/// running, and otherwise starts it so the scheduled run can happen.
 /// </summary>
 public sealed class WakeTaskService
 {
     public const string TaskName = "OK-Manager-Wake";
     public const string WakeArgument = "--wake";
 
-    /// <summary>Creates, replaces or (with no triggers) removes the wake task.</summary>
-    public (bool Success, string? ErrorMessage) Sync(IReadOnlyList<WakeTrigger> triggers, string? executablePath = null)
+    /// <summary>Creates, replaces or (with no triggers) removes the task.</summary>
+    public (bool Success, string? ErrorMessage) Sync(IReadOnlyList<WakeTrigger> triggers, bool wakeToRun, string? executablePath = null)
     {
         try
         {
@@ -31,7 +33,7 @@ public sealed class WakeTaskService
 
             var workingDir = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory;
             var userId = WindowsIdentity.GetCurrent().Name;
-            var xml = BuildTaskXml(userId, exe, WakeArgument, workingDir, triggers, DateTime.Today);
+            var xml = BuildTaskXml(userId, exe, WakeArgument, workingDir, triggers, DateTime.Today, wakeToRun);
 
             var tempXml = Path.Combine(Path.GetTempPath(), $"ok-manager-wake-{Guid.NewGuid():N}.xml");
             try
@@ -59,7 +61,8 @@ public sealed class WakeTaskService
         string arguments,
         string workingDirectory,
         IReadOnlyList<WakeTrigger> triggers,
-        DateTime startDate)
+        DateTime startDate,
+        bool wakeToRun = true)
     {
         var escUser = SecurityElement.Escape(userId) ?? string.Empty;
         var escExe = SecurityElement.Escape(executablePath) ?? string.Empty;
@@ -88,7 +91,7 @@ public sealed class WakeTaskService
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
-                <Description>Wakes this PC shortly before OK-Manager's scheduled queue runs.</Description>
+                <Description>Starts OK-Manager (and, if set, wakes this PC) shortly before its scheduled queue runs.</Description>
               </RegistrationInfo>
               <Triggers>
             {triggerXml.ToString().TrimEnd()}
@@ -105,9 +108,9 @@ public sealed class WakeTaskService
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <AllowHardTerminate>false</AllowHardTerminate>
-                <StartWhenAvailable>false</StartWhenAvailable>
+                <StartWhenAvailable>true</StartWhenAvailable>
                 <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-                <WakeToRun>true</WakeToRun>
+                <WakeToRun>{(wakeToRun ? "true" : "false")}</WakeToRun>
                 <AllowStartOnDemand>true</AllowStartOnDemand>
                 <Enabled>true</Enabled>
                 <Hidden>false</Hidden>

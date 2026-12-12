@@ -720,11 +720,10 @@ internal static partial class Translations
         ["Sched_QueueSummaryAuto"] = "自动运行：{0}",
         ["Sched_WarnQueueEmpty"] = "队列为空。请在项目卡片上选择要运行的任务，否则自动运行时无事可做。",
         ["Sched_WarnWakeTimersOff"] = "Windows 唤醒定时器已关闭，电脑不会为定时运行而唤醒。请在下方「唤醒电脑」中开启。",
-        ["Sched_WarnNoAutoStart"] = "只有 OK脚本管家 正在运行时定时才会生效。建议开启「开机自启动」，重启后也能自动运行。",
         ["Sched_WarnShutdownWake"] = "关机后的电脑无法被定时唤醒。如需为下次定时运行唤醒，请选择「睡眠」或「休眠」。",
         ["Sched_DailyTimeLabel"] = "运行时间",
         ["Sched_TimesTitle"] = "每天定时运行",
-        ["Sched_TimesDesc"] = "每天在下方时间启动队列。错过超过 10 分钟（电脑关机或睡眠）的定时将被跳过。",
+        ["Sched_TimesDesc"] = "每天在下方时间启动队列，OK脚本管家 已关闭时也会运行。因电脑关机或睡眠而错过的定时，会在回到 Windows 后立即补跑。",
         ["Sched_StartupTitle"] = "启动 OK脚本管家 时",
         ["Sched_AutoRunTitle"] = "自动运行队列",
         ["Sched_AutoRunDesc"] = "每天最多一次，一天的开始以设置中的「每日刷新时间」为准。可与上方定时同时使用。",
@@ -771,7 +770,7 @@ internal static partial class Translations
         ["Sched_PowerSkippedBusy"] = "已跳过电源操作：倒计时期间有任务开始运行。",
         ["Sched_PowerExecutingLog"] = "正在执行电源操作：{0}。",
         ["Sched_PowerFailed"] = "{0}失败: {1}",
-        ["Sched_SkippedBusyLog"] = "已跳过 {0} 的定时运行：队列或项目正在运行。",
+        ["Sched_SkippedBusyLog"] = "{0} 的定时运行正在等待：有项目正在运行，结束后再启动队列。",
         ["Sched_SkippedEmptyLog"] = "已跳过 {0} 的定时运行：队列为空。",
         ["Sched_SkippedDoneLog"] = "已跳过 {0} 的定时运行：队列中的项目今天都已完成。",
         ["Sched_TriggeredLog"] = "开始定时运行队列（{0}）。",

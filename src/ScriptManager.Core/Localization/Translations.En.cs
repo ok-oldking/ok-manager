@@ -720,11 +720,10 @@ internal static partial class Translations
         ["Sched_QueueSummaryAuto"] = "Runs automatically: {0}",
         ["Sched_WarnQueueEmpty"] = "The queue is empty. Choose a task on the project cards, or automatic runs will have nothing to do.",
         ["Sched_WarnWakeTimersOff"] = "Windows wake timers are off, so this PC will not wake for scheduled runs. Turn them on in \"Wake this PC\" below.",
-        ["Sched_WarnNoAutoStart"] = "Scheduled runs only happen while OK-Manager is running. Turn on Start with Windows so it is running after a restart.",
         ["Sched_WarnShutdownWake"] = "A PC that is shut down cannot be woken by a timer. To wake for the next scheduled run, choose Sleep or Hibernate.",
         ["Sched_DailyTimeLabel"] = "Time",
         ["Sched_TimesTitle"] = "Run every day",
-        ["Sched_TimesDesc"] = "Start the queue every day at the time below. A run missed by more than 10 minutes (PC off or asleep) is skipped.",
+        ["Sched_TimesDesc"] = "Start the queue every day at the time below, also when OK-Manager is closed. A run missed because the PC was off or asleep starts as soon as you are back in Windows.",
         ["Sched_StartupTitle"] = "When OK-Manager starts",
         ["Sched_AutoRunTitle"] = "Run the queue automatically",
         ["Sched_AutoRunDesc"] = "At most once per day; the day starts at the Daily reset hour in Settings. Works together with the set times above.",
@@ -771,7 +770,7 @@ internal static partial class Translations
         ["Sched_PowerSkippedBusy"] = "Power action skipped: a task started during the countdown.",
         ["Sched_PowerExecutingLog"] = "Running power action: {0}.",
         ["Sched_PowerFailed"] = "{0} failed: {1}",
-        ["Sched_SkippedBusyLog"] = "Scheduled run at {0} skipped: the queue or a project is already running.",
+        ["Sched_SkippedBusyLog"] = "Scheduled run at {0} waits: a project is running. The queue starts when it ends.",
         ["Sched_SkippedEmptyLog"] = "Scheduled run at {0} skipped: the queue is empty.",
         ["Sched_SkippedDoneLog"] = "Scheduled run at {0} skipped: every queued project has already finished today.",
         ["Sched_TriggeredLog"] = "Starting the scheduled queue run ({0}).",

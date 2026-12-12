@@ -7,7 +7,7 @@ Click "Start Queue" to run the queued projects in card order. Projects already c
 - **Run timeout**: pick a per-project timeout from the dropdown on the project card (defaults to 1 hour, from 15 minutes up to 12 hours or no timeout). On timeout the project's process tree is terminated, the project is marked failed and skipped, and the queue moves on — so one stuck project cannot block the rest.
 
 - **Scheduling tab**: automatic runs and the power action are set on the **Scheduling** page (the queue bar shows a one-line summary and a link to it):
-  - **Run every day**: one time of day (in 10-minute steps), switched on or off. A run missed by more than 10 minutes (PC off or asleep) is skipped.
+  - **Run every day**: one time of day (in 10-minute steps), switched on or off. When OK-Manager is closed, a Windows scheduled task starts it a few minutes before the run. A run missed because the PC was off or asleep runs once as soon as you are back in Windows; if a project is running on its own at that time, the queue starts when it ends.
   - **When OK-Manager starts**: Start with Windows, and running the queue after the app starts or after the PC has been idle for 15 minutes (at most once a day).
   - **Wake this PC**: wakes the PC from sleep or hibernation a few minutes before each scheduled run. Windows wake timers must be allowed; the page shows whether they are and can turn them on. A PC that is shut down cannot be woken.
   - **After the queue finishes**: do nothing, sleep, hibernate or shut down, after a countdown you can cancel. It can be limited to automatic runs, so a queue you start yourself never turns the PC off.

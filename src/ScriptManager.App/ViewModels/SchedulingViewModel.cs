@@ -371,9 +371,7 @@ public partial class SchedulingViewModel : ViewModelBase
             ? Loc.Get("Sched_WarnQueueEmpty")
             : next is not null && WakeToRun && WakeTimerState is WakeTimerState.Disabled or WakeTimerState.ImportantOnly
                 ? Loc.Get("Sched_WarnWakeTimersOff")
-                : next is not null && !AutoStartWithWindows
-                    ? Loc.Get("Sched_WarnNoAutoStart")
-                    : string.Empty;
+                : string.Empty;
     }
 
     private static string DayLabel(DateTime day, DateTime today)
@@ -427,7 +425,7 @@ public partial class SchedulingViewModel : ViewModelBase
         s.Times = CurrentTimes();
         // A slot that has just passed must not fire because it was added or edited.
         var now = DateTime.Now;
-        if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.MissedRunGrace) is { } due)
+        if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.CatchUpWindow) is { } due)
             s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
         await _stateStore.SaveAsync(_appState);
         RefreshOverview();
