@@ -3,6 +3,10 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.44 (2026-12-12)
+- Child Session: MuMu Player no longer closes its running emulators when a Child Session logs on. OK-Manager pauses MuMu's remote service (MuMuRemoteService) for the logon and starts it again right after, so MAA or ALAS keep running on the main desktop; the warning before connecting now only shows when that service cannot be found (#14, #44).
+- Schedule: the daily queue runs once every day, also after a missed time: a run missed while the PC was off or asleep, or OK-Manager was closed, starts as soon as OK-Manager runs again (only the latest missed run, once). A project already running on its own makes the run wait instead of dropping it.
+
 ## v0.1.43 (2026-12-12)
 - Updates: OK-Manager now downloads only the files that changed since the installed version, whichever version that is, read straight out of the release's full package. Skipping releases no longer means downloading the whole app (about 87 MB); a typical update is a few MB. This works from GitHub and from Mirror酱, and falls back to the whole package when a server cannot serve parts of a file.
 
