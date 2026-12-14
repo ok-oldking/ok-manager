@@ -37,6 +37,8 @@ public partial class ScriptsViewModel
 
         ResetAddDialog();
         var editor = new CustomScriptEditorViewModel(fill);
+        editor.LoadRunSettings(editor.EditingId is { } id ? _appState.Scripts.GetValueOrDefault(id) : null,
+            _isChildSessionSupportedBySystem, _knownEmulators);
         editor.SetGameSuggestions(BuildGameSuggestions());
         CustomEditor = editor;
         IsAddProjectOpen = true;
@@ -58,6 +60,8 @@ public partial class ScriptsViewModel
 
         ResetAddDialog();
         var editor = new CustomScriptEditorViewModel(definition);
+        editor.LoadRunSettings(editor.EditingId is { } id ? _appState.Scripts.GetValueOrDefault(id) : null,
+            _isChildSessionSupportedBySystem, _knownEmulators);
         editor.SetGameSuggestions(BuildGameSuggestions());
         CustomEditor = editor;
         IsAddProjectOpen = true;
@@ -91,6 +95,17 @@ public partial class ScriptsViewModel
         var folder = await PickFolderHandler(Loc.Get("Custom_PickWorkingDir"));
         if (!string.IsNullOrWhiteSpace(folder))
             editor.WorkingDirectory = Path.GetFullPath(folder);
+    }
+
+    [RelayCommand]
+    private async Task PickLaunchGameAsync()
+    {
+        if (CustomEditor is not { } editor || PickFileHandler is null) return;
+        var picked = await PickFileHandler(Loc.Get("Custom_PickGame"), ExecutablePatterns);
+        if (string.IsNullOrWhiteSpace(picked)) return;
+        editor.GameExecutable = picked;
+        if (!editor.TracksGame)
+            editor.GameProcess = CustomScriptService.GameProcessFromExecutable(picked);
     }
 
     /// <summary>Picks the game's executable and tracks its process name.</summary>
@@ -175,9 +190,14 @@ public partial class ScriptsViewModel
             _catalog.Keys.Concat(_customManifests.Keys).Concat(_appState.AddedProjectIds));
 
         var definition = editor.ToDefinition(id, existing?.IconPath);
-        if (CustomScriptService.Validate(definition) is { } error)
+        if ((CustomScriptService.Validate(definition) ?? editor.ValidateRunSettings(definition)) is { } error)
         {
             editor.Error = error;
+            return;
+        }
+        if (existing is not null && (Queue.IsQueueRunning || Scripts.Any(s => s.Id == id && !s.CanRemove)))
+        {
+            editor.Error = Loc.Get("Custom_EditWhileRunning");
             return;
         }
 
@@ -204,6 +224,7 @@ public partial class ScriptsViewModel
         }
         if (!_appState.AddedProjectIds.Contains(id, StringComparer.OrdinalIgnoreCase))
             _appState.AddedProjectIds.Add(id);
+        editor.SaveRunSettings(GetOrCreateState(id));
         await _stateStore.SaveAsync(_appState);
 
         var manifest = CustomScriptService.CreateManifest(definition);
@@ -221,6 +242,7 @@ public partial class ScriptsViewModel
             ProjectAdded?.Invoke(item);
         }
 
+        await PlaceByQueueAsync(item);
         CloseAddProject();
         RefreshAvailableProjects();
         UpdateBanner(LoadWarnings.Count);

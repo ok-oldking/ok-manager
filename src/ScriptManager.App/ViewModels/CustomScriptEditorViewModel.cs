@@ -34,9 +34,19 @@ public sealed partial class CustomScriptEditorViewModel : ViewModelBase
         _gameProcess = existing.GameProcess ?? string.Empty;
         _gameTitle = existing.GameTitle ?? string.Empty;
         _completionPattern = existing.CompletionPattern ?? string.Empty;
+        _failurePattern = existing.FailurePattern ?? string.Empty;
+        if (existing.GameLaunch is { } game)
+        {
+            _launchGame = true;
+            _gameExecutable = game.Executable;
+            _gameArguments = game.Arguments;
+            _androidPackage = game.AndroidPackage;
+            _delaySeconds = game.DelaySeconds;
+        }
         _outputEncoding = existing.OutputEncoding ?? string.Empty;
         _nameIsAutomatic = false;
-        _showAdvanced = !string.IsNullOrWhiteSpace(existing.GameTitle)
+        _showAdvanced = !string.IsNullOrWhiteSpace(existing.FailurePattern)
+                        || !string.IsNullOrWhiteSpace(existing.GameTitle)
                         || !string.IsNullOrWhiteSpace(existing.CompletionPattern)
                         || !string.IsNullOrWhiteSpace(existing.OutputEncoding);
     }
@@ -160,6 +170,9 @@ public sealed partial class CustomScriptEditorViewModel : ViewModelBase
         GameTitle = string.IsNullOrWhiteSpace(GameTitle) ? null : GameTitle.Trim(),
         CompletionPattern = string.IsNullOrWhiteSpace(CompletionPattern) ? null : CompletionPattern.Trim(),
         OutputEncoding = string.IsNullOrWhiteSpace(OutputEncoding) ? null : OutputEncoding.Trim(),
+        FailurePattern = string.IsNullOrWhiteSpace(FailurePattern) ? null : FailurePattern.Trim(),
+        GameLaunch = LaunchGame ? new CustomGameLaunch(GameExecutable.Trim().Trim('"'), GameArguments.Trim(),
+            AndroidPackage.Trim(), (int)DelaySeconds) : null,
         IconPath = iconPath
     };
 

@@ -261,6 +261,9 @@ internal static class Program
             // SetForegroundWindow, GetCursorPos, or SendInput.
             using var keepAwake = new KeepAwakeHold($"child:{scriptId}", keepDisplayOn: true);
 
+            if (request.DesktopGame is { } game)
+                await CustomGameLauncher.StartDesktopAsync(game, managed.Cts.Token).ConfigureAwait(false);
+
             var psi = new ProcessStartInfo
             {
                 FileName = executable,

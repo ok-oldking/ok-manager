@@ -99,6 +99,29 @@ public sealed class ScriptRunAdapterRegistry
                     ? argumentsOverride
                     : expandedArgs;
 
+                if (manifest.Source.Type == DownloadSourceType.Custom)
+                {
+                    manifest = ManifestService.Clone(manifest);
+                    if (target.EmulatorInstance is { } emulator)
+                    {
+                        manifest.EnvironmentVariables ??= new();
+                        manifest.EnvironmentVariables["OK_EMULATOR_INDEX"] = emulator.Index;
+                        manifest.EnvironmentVariables["OK_EMULATOR_TYPE"] = emulator.Type.ToString();
+                        if (!string.IsNullOrWhiteSpace(emulator.AdbAddress))
+                            manifest.EnvironmentVariables["ANDROID_SERIAL"] = emulator.AdbAddress;
+                        if (EmulatorManagerService.ResolveAdbPath(emulator) is { } adb)
+                            manifest.EnvironmentVariables["OK_ADB_PATH"] = adb;
+
+                        if (manifest.CustomGame is { } game)
+                            await CustomGameLauncher.StartAndroidAsync(game, emulator, new DefaultEmulatorCliRunner(), cancellationToken)
+                                .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        manifest.DesktopGame = manifest.CustomGame;
+                    }
+                }
+
                 prepared = new PreparedScriptRun(manifest, finalArgs);
             }
 

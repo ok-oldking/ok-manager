@@ -1,3 +1,4 @@
+using ScriptManager.Core.Services.RunAdapters;
 using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 using ScriptManager.Core.Services;
@@ -31,6 +32,86 @@ public sealed class CustomScriptTests : IDisposable
     private sealed class FakeShortcutResolver(ShortcutInfo? info) : IShortcutResolver
     {
         public ShortcutInfo? Resolve(string lnkPath) => info;
+    }
+
+    [Fact]
+    public async Task CustomEmulatorRun_ExpandsInstanceArgumentsAndIsolatesEnvironment()
+    {
+        var script = WriteFile("daily.py");
+        var instance = new EmulatorInstanceInfo("ld", EmulatorType.LDPlayer, "LD", WriteFile("manager.exe"),
+            "3", "Test", EmulatorInstanceStatus.Online, "emulator-5560");
+        var adb = WriteFile("adb.exe");
+        var manifest = CustomScriptService.CreateManifest(new CustomProjectDefinition
+        {
+            Id = "custom-test", Name = "Test", ScriptPath = script,
+            Arguments = "--device {adbAddress} --index {emulatorIndex}", FailurePattern = "FAILED"
+        });
+        Assert.True(manifest.SupportsEmulator);
+        Assert.Null(manifest.CustomGame);
+        using var run = await new ScriptRunAdapterRegistry().PrepareAsync(
+            ManifestService.CreateQueueRunManifest(manifest), _tempRoot, ExecutionTarget.Emulator(instance), null, true);
+        Assert.Equal("FAILED", run.Manifest.FailureLogPattern);
+        Assert.Equal("--device emulator-5560 --index 3", run.ArgumentsOverride);
+        Assert.Equal("emulator-5560", run.Manifest.EnvironmentVariables!["ANDROID_SERIAL"]);
+        Assert.Equal(adb, run.Manifest.EnvironmentVariables["OK_ADB_PATH"]);
+        Assert.Null(manifest.EnvironmentVariables);
+    }
+
+    [Fact]
+    public async Task GameLaunch_RoundTripsAndIsPreparedOnlyForDesktopRun()
+    {
+        var definition = new CustomProjectDefinition
+        {
+            Id = "custom-demo", Name = "Demo", ScriptPath = WriteFile("demo.cmd"), CompletionPattern = "done",
+            GameLaunch = new CustomGameLaunch(WriteFile("game.exe"), "--window", "com.example.demo", 5)
+        };
+        var store = new StateStoreService(new AppPaths(_tempRoot));
+        await store.SaveAsync(new AppState { CustomProjects = [definition] });
+        var manifest = CustomScriptService.CreateManifest(Assert.Single(store.Load().CustomProjects));
+        using var run = await new ScriptRunAdapterRegistry().PrepareAsync(
+            ManifestService.CreateQueueRunManifest(manifest), _tempRoot,
+            ExecutionTarget.Desktop(ExecutionSessionMode.ChildSession), null, true);
+        Assert.Null(manifest.DesktopGame);
+        Assert.Equal(definition.GameLaunch, run.Manifest.DesktopGame);
+        var request = new AgentMessage { Type = AgentMessageType.StartScript, DesktopGame = run.Manifest.DesktopGame };
+        Assert.Equal(definition.GameLaunch, AgentMessage.DeserializeLine(request.SerializeLine())!.DesktopGame);
+    }
+
+    private sealed class FakeAdb : IEmulatorCliRunner
+    {
+        public List<string> Commands { get; } = [];
+        public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments,
+            string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(string.Join(" ", arguments));
+            return Task.FromResult(new ProcessResult(0, "1", ""));
+        }
+    }
+
+    [Fact]
+    public async Task AndroidGame_StartsOnSelectedDeviceOnlyAfterBoot()
+    {
+        var adb = new FakeAdb();
+        var instance = new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu", WriteFile("manager.exe"),
+            "0", "Test", EmulatorInstanceStatus.Online, "127.0.0.1:5555");
+        WriteFile("adb.exe");
+        var game = new CustomGameLaunch("", "", "com.example.game", 0);
+        Assert.Null(CustomGameLauncher.Validate(game, false, true));
+        Assert.NotNull(CustomGameLauncher.Validate(game, true, true));
+        Assert.NotNull(CustomGameLauncher.Validate(game with { AndroidPackage = "bad package" }, false, true));
+        await CustomGameLauncher.StartAndroidAsync(game, instance, adb, CancellationToken.None);
+        Assert.Equal("connect 127.0.0.1:5555", adb.Commands[0]);
+        Assert.Equal("-s 127.0.0.1:5555 wait-for-device", adb.Commands[1]);
+        Assert.Equal("-s 127.0.0.1:5555 shell getprop sys.boot_completed", adb.Commands[2]);
+        Assert.StartsWith("-s 127.0.0.1:5555 shell am start ", adb.Commands[3]);
+        Assert.EndsWith("-p com.example.game", adb.Commands[3]);
+    }
+
+    [Fact]
+    public void Validate_RejectsInvalidFailurePattern()
+    {
+        Assert.NotNull(CustomScriptService.Validate(new CustomProjectDefinition
+            { Name = "Test", ScriptPath = WriteFile("a.cmd"), FailurePattern = "[" }));
     }
 
     // ---- filling in the form ----

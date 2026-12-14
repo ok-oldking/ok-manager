@@ -192,6 +192,7 @@ public sealed class ManifestService
         var copy = JsonSerializer.Deserialize<ScriptManifest>(
             JsonSerializer.Serialize(manifest, JsonOptions), JsonOptions)!;
         copy.ManifestPath = manifest.ManifestPath;
+        copy.CustomGame = manifest.CustomGame;
         copy.CompletionLogPattern = manifest.CompletionLogPattern;
         copy.FailureLogPattern = manifest.FailureLogPattern;
         return copy;

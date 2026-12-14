@@ -156,11 +156,12 @@ public static class CustomScriptService
             return Loc.Format("Custom_UnsupportedType", Path.GetFileName(definition.ScriptPath), string.Join(" ", ScriptExtensions));
         if (!string.IsNullOrWhiteSpace(definition.WorkingDirectory) && !Directory.Exists(definition.WorkingDirectory))
             return Loc.Format("Custom_WorkingDirNotFound", definition.WorkingDirectory);
-        if (!string.IsNullOrWhiteSpace(definition.CompletionPattern))
+        foreach (var pattern in new[] { definition.CompletionPattern, definition.FailurePattern })
         {
+            if (string.IsNullOrWhiteSpace(pattern)) continue;
             try
             {
-                _ = new Regex(definition.CompletionPattern);
+                _ = new Regex(pattern);
             }
             catch (ArgumentException ex)
             {
@@ -204,6 +205,9 @@ public static class CustomScriptService
             OutputEncoding = !string.IsNullOrWhiteSpace(definition.OutputEncoding)
                 ? definition.OutputEncoding.Trim()
                 : string.Equals(extension, ".py", StringComparison.OrdinalIgnoreCase) ? "utf-8" : null,
+            SupportsEmulator = true,
+            CustomGame = definition.GameLaunch,
+            QueueFailurePattern = definition.FailurePattern,
             SupportsDesktop = true,
             SupportsChildSession = true,
             DefaultSessionMode = ExecutionSessionMode.MainDesktop

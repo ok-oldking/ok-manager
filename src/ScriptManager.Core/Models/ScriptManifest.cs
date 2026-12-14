@@ -277,6 +277,13 @@ public sealed class ScriptManifest
     /// </summary>
     public GameWindowSpec? GameWindow { get; set; }
 
+    [JsonIgnore]
+    public CustomGameLaunch? CustomGame { get; set; }
+
+    // Only populated for a prepared desktop run, never when opening the script for configuration.
+    [JsonIgnore]
+    public CustomGameLaunch? DesktopGame { get; set; }
+
     /// <summary>
     /// Environment variables set for the program, e.g. { "PYTHONIOENCODING": "utf-8" } so a Python
     /// program writes UTF-8 to the redirected console instead of the system code page.

@@ -176,6 +176,22 @@ internal static partial class Translations
         ["Custom_AddScriptBtn"] = "+ 新增自訂腳本",
         ["Custom_AddScriptTooltip"] = "執行你自己的 .exe、.bat、.cmd、.ps1、.py 檔案或它們的捷徑",
         ["Scripts_AddProjectTooltip"] = "從 OK腳本管家可下載、安裝與更新的專案中選擇",
+        ["Custom_DesktopOnly"] = "僅桌面",
+        ["Custom_EmulatorsOnly"] = "僅模擬器",
+        ["Custom_BothTargets"] = "桌面 + 模擬器",
+        ["Custom_Unavailable"] = "暫未偵測到以下已選實例，保留選擇。",
+        ["Custom_SelectInstance"] = "請至少選擇一個模擬器實例，或切換到僅桌面。",
+        ["Custom_AdbHint"] = "腳本在主桌面執行。啟動參數可用 {adbAddress}、{adbPath}、{emulatorIndex}、{emulatorType}。腳本也可讀取 ANDROID_SERIAL。",
+        ["Custom_LaunchGame"] = "由 OK-Manager 同步啟動遊戲",
+        ["Custom_LaunchHint"] = "勾選後，單獨執行和佇列執行時先啟動遊戲，再執行腳本。未勾選時由腳本自行啟動遊戲。「開啟」僅啟動腳本。",
+        ["Custom_GameArgs"] = "遊戲啟動參數（選填）",
+        ["Custom_AndroidPackage"] = "Android 遊戲套件名稱",
+        ["Custom_Delay"] = "啟動遊戲後等待（秒）",
+        ["Custom_FailureLabel"] = "失敗標記（正規表示式，選填）",
+        ["Custom_GameExeRequired"] = "請選擇有效的遊戲 .exe 檔案。",
+        ["Custom_PackageRequired"] = "請輸入有效的 Android 遊戲套件名稱，例如 com.example.game。",
+        ["Custom_AdbMissing"] = "找不到模擬器的 ADB 程式或裝置位址，請重新整理模擬器清單。",
+        ["Custom_AndroidTimeout"] = "等待 Android 系統啟動逾時。",
         ["Custom_AddTitle"] = "新增自訂腳本",
         ["Custom_EditTitle"] = "編輯自訂腳本",
         ["Custom_AddButton"] = "新增",

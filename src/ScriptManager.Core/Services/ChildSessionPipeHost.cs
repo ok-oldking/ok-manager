@@ -144,6 +144,7 @@ public sealed class ChildSessionPipeHost : IDisposable
             {
                 Type = AgentMessageType.StartScript,
                 ScriptId = manifest.Id,
+                DesktopGame = manifest.DesktopGame,
                 Executable = executablePath,
                 Arguments = arguments,
                 WorkingDirectory = workingDirectory,

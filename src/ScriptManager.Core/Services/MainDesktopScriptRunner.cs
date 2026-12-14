@@ -61,6 +61,9 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
 
         try
         {
+            if (manifest.DesktopGame is { } game)
+                await CustomGameLauncher.StartDesktopAsync(game, active.Cts.Token).ConfigureAwait(false);
+
             var psi = new ProcessStartInfo
             {
                 FileName = exePath,
@@ -203,6 +206,10 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
             var exitCode = process.ExitCode;
             _logs.LogInfo(manifest.Id, $"进程已退出，退出码 {exitCode}。", "运行器");
             return new ScriptRunResult(manifest.Id, exitCode, WasCancelled: false);
+        }
+        catch (OperationCanceledException) when (active.Cts.IsCancellationRequested)
+        {
+            return new ScriptRunResult(manifest.Id, -1, true);
         }
         catch (Exception ex)
         {

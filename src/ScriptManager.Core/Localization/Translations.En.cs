@@ -176,6 +176,22 @@ internal static partial class Translations
         ["Custom_AddScriptBtn"] = "+ Add Custom Script",
         ["Custom_AddScriptTooltip"] = "Run your own .exe, .bat, .cmd, .ps1 or .py file, or a shortcut to one",
         ["Scripts_AddProjectTooltip"] = "Choose from the projects OK-Manager can download, install and update",
+        ["Custom_DesktopOnly"] = "Desktop",
+        ["Custom_EmulatorsOnly"] = "Emulators",
+        ["Custom_BothTargets"] = "Both",
+        ["Custom_Unavailable"] = "Selected instances currently unavailable",
+        ["Custom_SelectInstance"] = "Select an emulator instance or switch to Desktop.",
+        ["Custom_AdbHint"] = "Scripts run on the main desktop. Use {adbAddress}, {adbPath}, {emulatorIndex} or {emulatorType} in arguments, or read ANDROID_SERIAL.",
+        ["Custom_LaunchGame"] = "Launch the game with OK-Manager",
+        ["Custom_LaunchHint"] = "Run and queue start the game first when checked. Otherwise the script handles game startup. Open starts only the script.",
+        ["Custom_GameArgs"] = "Game arguments (optional)",
+        ["Custom_AndroidPackage"] = "Android game package",
+        ["Custom_Delay"] = "Wait after game launch (seconds)",
+        ["Custom_FailureLabel"] = "Failure pattern (optional regex)",
+        ["Custom_GameExeRequired"] = "Select a valid game .exe file.",
+        ["Custom_PackageRequired"] = "Enter a valid Android package such as com.example.game.",
+        ["Custom_AdbMissing"] = "ADB or the device address is missing. Refresh the emulator list.",
+        ["Custom_AndroidTimeout"] = "Timed out waiting for Android to boot.",
         ["Custom_AddTitle"] = "Add Custom Script",
         ["Custom_EditTitle"] = "Edit Custom Script",
         ["Custom_AddButton"] = "Add",

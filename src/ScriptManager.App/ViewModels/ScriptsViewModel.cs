@@ -186,6 +186,7 @@ public partial class ScriptsViewModel : ViewModelBase
     public void SyncEmulatorInstances(IReadOnlyList<EmulatorInstanceInfo> instances)
     {
         _knownEmulators = instances;
+        CustomEditor?.SyncInstances(instances);
         foreach (var script in Scripts)
         {
             script.SyncEmulatorInstances(instances);
