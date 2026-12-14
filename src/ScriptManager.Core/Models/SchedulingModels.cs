@@ -16,6 +16,7 @@ public enum PostQueuePowerAction
 /// <summary>One clock time at which the queue starts. The page offers every day only; <see cref="Days"/> stays for older state.</summary>
 public sealed class ScheduledRunTime
 {
+    public string? LastFiredSlot { get; set; }
     public bool Enabled { get; set; } = true;
 
     /// <summary>Local time of day, "HH:mm".</summary>
@@ -36,15 +37,45 @@ public sealed class ScheduledRunTime
 
     public ScheduledRunTime Clone() => new()
     {
+        LastFiredSlot = LastFiredSlot,
         Enabled = Enabled,
         Time = Time,
         Days = Days?.Distinct().ToList() ?? new()
     };
 }
 
+public sealed class ScheduleGroup
+{
+    public string Name { get; set; } = string.Empty;
+    public List<string> ProjectIds { get; set; } = [];
+    public List<ScheduledRunTime> Times { get; set; } = [];
+    public bool SkipCompleted { get; set; } = true;
+
+    public ScheduleGroup Clone() => new()
+    {
+        Name = Name, ProjectIds = [.. ProjectIds], SkipCompleted = SkipCompleted,
+        Times = Times.Select(t => t.Clone()).ToList()
+    };
+}
+
 /// <summary>Timed queue runs, waking the PC for them, and the power action after a queue.</summary>
 public sealed class SchedulingSettings
 {
+    public List<ScheduleGroup> Groups { get; set; } = [];
+
+    public IEnumerable<ScheduledRunTime> ActiveTimes() =>
+        Groups.Where(g => g.ProjectIds.Count > 0).SelectMany(g => g.Times).Where(t => t.Enabled);
+
+    public void MigrateLegacyTimes(IEnumerable<string> queuedIds, string name)
+    {
+        if (Times.Count == 0) return;
+        foreach (var time in Times) time.LastFiredSlot ??= LastFiredSlot;
+        Groups.Add(new ScheduleGroup { Name = name, ProjectIds = queuedIds.ToList(), Times = Times });
+        Times = [];
+        LastFiredSlot = null;
+    }
+
+    // Legacy flat schedule, migrated with its queue membership when the app loads.
     public List<ScheduledRunTime> Times { get; set; } = new();
 
     /// <summary>Wake this PC from sleep or hibernation shortly before each scheduled run.</summary>
@@ -72,6 +103,7 @@ public sealed class SchedulingSettings
 
     public SchedulingSettings Clone() => new()
     {
+        Groups = Groups?.Select(g => g.Clone()).ToList() ?? [],
         Times = Times?.Select(t => t.Clone()).ToList() ?? new(),
         WakeToRun = WakeToRun,
         WakeLeadMinutes = WakeLeadMinutes,

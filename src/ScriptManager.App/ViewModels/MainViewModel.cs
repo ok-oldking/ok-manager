@@ -58,6 +58,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private KeepAwakeHold? _preRunKeepAwake;
     private bool _isScheduleCheckActive;
     private DateTime? _scheduleWaitLoggedSlot;
+    private IReadOnlyList<RunHistoryEntry> _history = [];
+    private DateTime? _countdownSlot;
     private Task? _initializeTask;
     private Task<ManifestLoadResult>? _manifestLoadTask;
     private bool _manifestsApplied;
@@ -133,6 +135,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _logHub);
         NotificationsVm = new NotificationsViewModel(StateStore, AppState, _notificationService);
         SchedulingVm = new SchedulingViewModel(StateStore, AppState, PowerCountdownVm);
+        SchedulingVm.Projects = () => ScriptsVm.Scripts;
+        SchedulingVm.ConfirmRemoval = (title, message, text) =>
+            ShowConfirmHandler?.Invoke(title, message, text) ?? Task.FromResult(false);
+        ScriptsVm.ProjectRemoved += id => SchedulingVm.ForgetProject(id);
+        ScriptsVm.Scripts.CollectionChanged += (_, _) =>
+        {
+            if (IsSchedulingSelected) SchedulingVm.RefreshMembers();
+        };
 
         _childController = new ChildSessionController(
             Paths,
@@ -311,7 +321,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
 
         var s = AppState.Scheduling;
-        var triggers = ScheduledRunPlanner.BuildWakeTriggers(s.Times, s.WakeLeadMinutes);
+        var triggers = ScheduledRunPlanner.BuildWakeTriggers(s.ActiveTimes(), s.WakeLeadMinutes);
         var wake = s.WakeToRun;
 
         await _wakeSyncGate.WaitAsync();
@@ -468,6 +478,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         };
         ReportsVm.HistoryUpdated += entries =>
         {
+            _history = entries;
             if (QueueVm.IsQueueRunning) return;
             var today = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
             var latestToday = DailyResetSchedule.GetLatestItemPerScriptForDay(entries, today, AppState.DailyResetHour);
@@ -502,7 +513,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 _ => true
             };
         };
-        SchedulingVm.ScheduleChanged += () => _ = SyncWakeTaskAsync();
+        SchedulingVm.ScheduleChanged += () =>
+        {
+            PowerCountdownVm.CancelIfActive();
+            _ = SyncWakeTaskAsync();
+        };
         SchedulingVm.PowerActionChanged += action =>
         {
             if (action == PostQueuePowerAction.None)
@@ -958,7 +973,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// Run just this project, on its selected targets (Run task), whether or not it is
     /// in the queue. Other projects, the queue status line, the power action and exit-after-queue are left alone.
     /// </param>
-    private async Task RunQueueAsync(bool isAutomatic, ScriptItemViewModel? only = null)
+    /// <param name="scheduledIds">Fixed membership for a timed batch, independent of manual queue toggles.</param>
+    /// <param name="scheduledSlot">Original local time of the batch, used to gate power actions.</param>
+    private async Task RunQueueAsync(bool isAutomatic, ScriptItemViewModel? only = null,
+        HashSet<string>? scheduledIds = null, DateTime? scheduledSlot = null)
     {
         if (QueueVm.IsQueueRunning) return;
         if (QueueVm.IsSingleRunActive)
@@ -985,27 +1003,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            // Initial check: projects whose queue toggle is on and have not completed yet, in card order,
-            // grouping child-session projects together once a child session is active so it is started at most once.
-            var allQueued = ScriptsVm.QueuedScripts;
-            if (allQueued.Count == 0) return;
-
-            var rawQueued = allQueued.Where(s => !s.IsQueueCompleted).ToList();
-            if (rawQueued.Count == 0)
-            {
-                QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
-                StatusBarText = QueueVm.QueueStatusText;
-                return;
-            }
-
-            initialQueued = GetRemainingQueuedScripts(visited, usedChildSession: false);
-            if (initialQueued.Count == 0)
-            {
-                QueueVm.QueueStatusText = Loc.Get("Main_QueueAllAlreadyDone");
-                StatusBarText = QueueVm.QueueStatusText;
-                return;
-            }
-
+            var rawQueued = ScriptsVm.Scripts.Where(item => scheduledIds?.Contains(item.Id) ?? item.IsInQueue).ToList();
+            if (rawQueued.Count == 0) return;
+            initialQueued = GetRemainingQueuedScripts(visited, usedChildSession: false, scheduledIds);
             if (!initialQueued.SequenceEqual(rawQueued))
             {
                 var orderText = string.Join(" → ", initialQueued.Select(s => s.Name));
@@ -1048,11 +1048,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var queueStartedAt = DateTimeOffset.Now;
         var runItems = new List<RunHistoryItem>();
 
-        foreach (var script in single ? Enumerable.Empty<ScriptItemViewModel>() : ScriptsVm.Scripts)
-        {
-            if (!script.IsQueueCompleted)
-                script.QueueStatus = null;
-        }
         foreach (var script in initialQueued)
         {
             SetQueueStatus(script, QueueItemStatus.Pending);
@@ -1074,7 +1069,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             while (true)
             {
-                var remaining = GetRemainingQueuedScripts(visited, usedChildSession);
+                var remaining = GetRemainingQueuedScripts(visited, usedChildSession, scheduledIds);
                 if (remaining.Count == 0)
                     break;
 
@@ -1293,7 +1288,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                             arguments,
                             stepPrefix,
                             taskText,
-                            () => ResolveNextEmulatorKey(GetRemainingQueuedScripts(visited, usedChildSession), targets, capturedTargetIndex),
+                            () => ResolveNextEmulatorKey(GetRemainingQueuedScripts(visited, usedChildSession, scheduledIds), targets, capturedTargetIndex),
                             scriptCt,
                             ct);
                     }
@@ -1383,7 +1378,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
 
                 if (usedChildSession &&
-                    !HasRemainingChildSessionTarget(GetRemainingQueuedScripts(visited, usedChildSession)) &&
+                    !HasRemainingChildSessionTarget(GetRemainingQueuedScripts(visited, usedChildSession, scheduledIds)) &&
                     !_pipeHost.HasRunningScripts)
                 {
                     await DisconnectChildSessionAsync();
@@ -1398,7 +1393,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             // Projects not reached after a stop (or left pending if disabled/completed concurrently).
-            foreach (var script in ScriptsVm.Scripts.Where(s => s.QueueStatus == QueueItemStatus.Pending))
+            foreach (var script in ScriptsVm.Scripts.Where(s => s.QueueStatus == QueueItemStatus.Pending && (scheduledIds?.Contains(s.Id) ?? true)))
             {
                 script.QueueStatus = ct.IsCancellationRequested ? QueueItemStatus.Cancelled : null;
             }
@@ -1420,6 +1415,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             _activeQueueVisitedIds = null;
+            if (!single)
+            {
+                try { await ScriptsVm.ClearFinishedQueueEntriesAsync(runItems); }
+                catch (Exception ex)
+                {
+                    failed = true;
+                    _logHub.LogWarning("system", $"保存队列变更失败：{ex.Message}", "队列");
+                }
+            }
             if (single)
             {
                 _runOnly = null;
@@ -1435,10 +1439,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _queueCts = null;
 
             var scheduling = AppState.Scheduling;
-            var powerActionScheduled = !single && !wasCancelled && runItems.Count > 0 &&
+            var finalRun = GroupSchedulePlanner.AllowPower(scheduling, scheduledSlot, DateTime.Now);
+            var powerActionScheduled = finalRun && !single && !wasCancelled && runItems.Count > 0 &&
                 scheduling.PowerAction != PostQueuePowerAction.None &&
                 (isAutomatic || !scheduling.PowerActionOnlyAfterAutoRun);
-            var shouldExitOnSuccess = !single && scheduling.ShouldExitAppAfterQueue(
+            var shouldExitOnSuccess = finalRun && !single && scheduling.ShouldExitAppAfterQueue(
                 wasCancelled, failed, runItems.Count, powerActionScheduled);
 
             if (runItems.Count > 0)
@@ -1468,6 +1473,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             if (powerActionScheduled)
             {
+                _countdownSlot = scheduledSlot;
                 StartPowerCountdown(scheduling.PowerAction, scheduling.PowerActionCountdownSeconds);
             }
             else if (shouldExitOnSuccess && !HasRunningTasks)
@@ -1498,7 +1504,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task ExecutePowerActionAsync(PostQueuePowerAction action)
     {
-        if (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(s => s.IsRunning))
+        if (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(s => s.IsRunning) ||
+            !GroupSchedulePlanner.AllowPower(AppState.Scheduling, _countdownSlot, DateTime.Now))
         {
             // Something started during the countdown: never cut it off.
             _logHub.LogInfo("system", Loc.Get("Sched_PowerSkippedBusy"), Loc.Get("Common_System"));
@@ -1613,12 +1620,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void OnQueueItemSelectionChanged(ScriptItemViewModel item)
     {
-        if (!QueueVm.IsQueueRunning || _activeQueueVisitedIds is not { } visited)
+        if (QueueVm.ScheduledRunLabel is not null || !QueueVm.IsQueueRunning || _activeQueueVisitedIds is not { } visited)
             return;
         if (item.IsRunning || visited.Contains(item.Id))
             return;
 
-        if (item.IsInQueue && !item.IsQueueCompleted)
+        if (item.IsInQueue)
         {
             item.QueueStatus = QueueItemStatus.Pending;
             if (item.RunState == ScriptRunState.Error)
@@ -1633,7 +1640,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private IReadOnlyList<ScriptItemViewModel> GetRemainingQueuedScripts(
         HashSet<string> visited,
-        bool usedChildSession)
+        bool usedChildSession, HashSet<string>? scheduledIds = null)
     {
         var childSessionActive = usedChildSession
             || _childController.IsAgentConnected
@@ -1643,7 +1650,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ScriptsVm.Scripts,
             _runOnly is { } only
                 ? s => ReferenceEquals(s, only) && !visited.Contains(s.Id)
-                : s => s.IsInQueue && !s.IsQueueCompleted && !visited.Contains(s.Id),
+                : s => (scheduledIds?.Contains(s.Id) ?? s.IsInQueue) && !visited.Contains(s.Id),
             s => s.CanStart && HasChildSessionTarget(s),
             childSessionActive);
     }
@@ -2030,6 +2037,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectScheduling()
     {
+        SchedulingVm.RefreshMembers();
         SchedulingVm.RefreshWakeTimerState();
         ActiveNavKey = "Scheduling";
         CurrentPage = SchedulingVm;
@@ -2140,7 +2148,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task EvaluateAutoRunAsync()
     {
-        if (_disposed || _isAutoRunCheckActive) return;
+        if (_disposed || _isAutoRunCheckActive || _isScheduleCheckActive) return;
         _isAutoRunCheckActive = true;
         try
         {
@@ -2160,7 +2168,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 idle,
                 AppState.DailyResetHour,
                 AppState.LastAutoQueueRunLogicalDate,
-                hasPendingQueuedTasks: QueueVm.PendingCount > 0,
+                hasPendingQueuedTasks: QueueVm.QueuedCount > 0,
                 isQueueRunning: QueueVm.IsQueueRunning,
                 isAnyScriptBusy: isAnyScriptBusy,
                 allowOnStartModes: _allowOnStartAutoRun);
@@ -2191,61 +2199,60 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// </summary>
     private async Task EvaluateScheduleAsync()
     {
-        if (_disposed || _isScheduleCheckActive) return;
+        if (_disposed || _isScheduleCheckActive || _isAutoRunCheckActive) return;
         _isScheduleCheckActive = true;
         try
         {
             var s = AppState.Scheduling;
             var now = DateTime.Now;
 
-            var next = ScheduledRunPlanner.NextRun(s.Times, now);
+            var next = ScheduledRunPlanner.NextRun(s.ActiveTimes(), now);
             var awaitWindow = TimeSpan.FromMinutes(Math.Max(s.WakeLeadMinutes, 1) + 2);
             if (ScheduledRunPlanner.IsAwaitingRun(next, now, awaitWindow))
                 _preRunKeepAwake ??= new KeepAwakeHold("scheduled-run");
             else
                 ReleasePreRunKeepAwake();
 
-            if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.CatchUpWindow) is not { } due)
-                return;
-
-            var dueText = due.Date == now.Date ? due.ToString("HH:mm") : due.ToString("MM-dd HH:mm");
-
-            // The queue is already running: that is this run.
-            if (QueueVm.IsQueueRunning)
+            var batch = GroupSchedulePlanner.FindDue(s, now, _appStartedAt.LocalDateTime);
+            if (batch is null) return;
+            var dueText = $"{batch.Names} · {batch.Slot:MM-dd HH:mm}";
+            if (QueueVm.IsQueueRunning || QueueVm.IsSingleRunActive || ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))
             {
-                s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
-                await StateStore.SaveAsync(AppState);
-                return;
-            }
-
-            // A project is running on its own: the run waits for it (checked again every 15 seconds).
-            if (ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))
-            {
-                if (_scheduleWaitLoggedSlot != due)
+                if (_scheduleWaitLoggedSlot != batch.Slot)
                 {
-                    _scheduleWaitLoggedSlot = due;
+                    _scheduleWaitLoggedSlot = batch.Slot;
                     _logHub.LogInfo("system", Loc.Format("Sched_SkippedBusyLog", dueText), Loc.Get("Common_System"));
                 }
                 return;
             }
 
-            s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
-
-            if (QueueVm.PendingCount == 0)
+            var day = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
+            var completed = GroupSchedulePlanner.SuccessfulProjects(_history, day, AppState.DailyResetHour);
+            var ids = batch.SelectProjects(completed.Contains);
+            ids.IntersectWith(ScriptsVm.Scripts.Select(x => x.Id));
+            batch.MarkFired();
+            if (ids.Count == 0)
             {
                 await StateStore.SaveAsync(AppState);
-                _logHub.LogInfo("system", Loc.Format(QueueVm.QueuedCount == 0 ? "Sched_SkippedEmptyLog" : "Sched_SkippedDoneLog", dueText), Loc.Get("Common_System"));
+                _logHub.LogInfo("system", Loc.Format(batch.SelectProjects(_ => false).Overlaps(completed)
+                    ? "Sched_SkippedDoneLog" : "Sched_SkippedEmptyLog", dueText), Loc.Get("Common_System"));
                 return;
             }
 
-            // Counts as today's automatic run, so a start-up or idle trigger does not run the queue again.
-            AppState.LastAutoQueueRunLogicalDate = QueueAutoRunScheduler.FormatLogicalDate(
-                DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour));
-            await StateStore.SaveAsync(AppState);
-
+            AppState.LastAutoQueueRunLogicalDate = QueueAutoRunScheduler.FormatLogicalDate(day);
+            var save = StateStore.SaveAsync(AppState);
             _logHub.LogInfo("system", Loc.Format("Sched_TriggeredLog", dueText), Loc.Get("Common_System"));
             ReleasePreRunKeepAwake();
-            await RunQueueAsync(isAutomatic: true);
+            QueueVm.ScheduledRunLabel = dueText;
+            try
+            {
+                await RunQueueAsync(isAutomatic: true, scheduledIds: ids, scheduledSlot: batch.Slot);
+            }
+            finally
+            {
+                QueueVm.ScheduledRunLabel = null;
+                await save;
+            }
         }
         catch (Exception ex)
         {

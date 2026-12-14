@@ -2,11 +2,11 @@
 
 ## Run queue
 
-Click "Start Queue" to run the queued projects in card order. Projects completed in the queue today are skipped.
+Click "Start Queue" to run the queued projects in card order. Finished projects leave the queue automatically. You can requeue them the same day. Cancelled and unreached entries remain queued.
 
 - **Open UI** opens the app for setup. Custom scripts show **Launch**. Both use the child session when selected and the main desktop otherwise. Hover over the button to check where the app will open.
 - **Run task** runs the selected task on the chosen desktop, child session or emulator. Multiple targets run in the order shown. Manual runs leave today's queue progress unchanged.
-- **In queue** controls participation in manual and scheduled queues. With the switch off, you can still choose tasks and targets. Changes save automatically.
+- **In queue** controls the manual queue. Scheduled groups keep their own project selections. With the switch off, you can still choose tasks and targets. Changes save automatically.
 - Queued projects always stay at the top of the list; drag cards to reorder them within their group.
 
 ### Run targets
@@ -27,10 +27,12 @@ Automatic runs and the power action are set on the "Scheduling" page; the queue 
 
 | Setting | What it does |
 |---|---|
-| Run every day | One time of day (in 10-minute steps), switched on or off. When OK-Manager is closed, a Windows scheduled task starts it a few minutes before the run. A run missed because the PC was off or asleep runs once as soon as you are back in Windows; if a project is running on its own at that time, the queue starts when it ends |
+| Scheduled groups | Select projects and enable one or more daily times per group in 10-minute steps. Each group can skip projects that already succeeded in a queue today or run them at every time. Groups sharing a time run overlapping projects once. When busy, the queue processes waiting slots in order. After a restart, each group catches up its latest missed time. |
 | When OK-Manager starts | Start with Windows, and running the queue after the app starts or after the PC has been idle for 15 minutes (at most once a day) |
 | Wake this PC | Wakes the PC from sleep or hibernation a few minutes before each scheduled run. Windows wake timers must be allowed; the page shows whether they are and can turn them on. A PC that is shut down cannot be woken |
 | After the queue finishes | Do nothing, sleep, hibernate or shut down, after a countdown you can cancel. It can be limited to automatic runs, so a queue you start yourself never turns the PC off |
+
+On days with scheduled runs, only the final enabled slot can trigger a power action. The daily success check uses the configured daily reset hour.
 
 ## Tray and startup
 

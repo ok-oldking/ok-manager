@@ -709,6 +709,24 @@ internal static partial class Translations
         // Scheduling
         ["Nav_Scheduling"] = "定时计划",
         ["Queue_EditSchedule"] = "定时设置…",
+        ["Sched_Groups"] = "分组定时运行",
+        ["Sched_GroupsHint"] = "勾选项目并开启时间点。分组长期保留，独立于手动队列。同一时间点的重复项目只运行一次。",
+        ["Sched_AddGroup"] = "＋ 新建分组",
+        ["Sched_GroupName"] = "分组 {0}",
+        ["Sched_DefaultGroup"] = "原定时队列",
+        ["Sched_GroupPlaceholder"] = "分组名称",
+        ["Sched_Members"] = "运行项目",
+        ["Sched_EmptyGroup"] = "请勾选项目。空分组不会触发运行或唤醒电脑。",
+        ["Sched_RemoveGroup"] = "删除分组",
+        ["Sched_ConfirmRemove"] = "删除分组「{0}」及其时间点？项目和文件都会保留。",
+        ["Sched_Once"] = "每天成功一次",
+        ["Sched_Every"] = "每个时间点都跑",
+        ["Sched_AddTime"] = "＋ 添加时间点",
+        ["Sched_EnableTime"] = "启用此时间点",
+        ["Sched_RemoveTime"] = "删除时间点",
+        ["Sched_LastPower"] = "当天有定时计划时，只有最后一个启用的时间点运行结束后才执行电源操作。其他日期沿用下方设置。",
+        ["Sched_GroupHelp"] = "新建分组，勾选项目并启用时间点，或设置启动时自动运行。",
+        ["Sched_ManualHint"] = "本轮结束后自动移出已执行项目，可随时重新加入。定时分组不受影响。",
         ["Sched_Title"] = "定时计划",
         ["Sched_Subtitle"] = "在设定时间自动运行队列，到点前唤醒电脑，并选择队列完成后电脑要做什么。",
         ["Sched_NextRunLabel"] = "下次定时运行",

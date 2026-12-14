@@ -709,6 +709,24 @@ internal static partial class Translations
         // Scheduling
         ["Nav_Scheduling"] = "定時排程",
         ["Queue_EditSchedule"] = "定時設定…",
+        ["Sched_Groups"] = "分組定時執行",
+        ["Sched_GroupsHint"] = "勾選專案並開啟時間點。分組長期保留，獨立於手動佇列。同一時間點的重複專案僅執行一次。",
+        ["Sched_AddGroup"] = "＋ 新增分組",
+        ["Sched_GroupName"] = "分組 {0}",
+        ["Sched_DefaultGroup"] = "原定時佇列",
+        ["Sched_GroupPlaceholder"] = "分組名稱",
+        ["Sched_Members"] = "執行專案",
+        ["Sched_EmptyGroup"] = "請勾選專案。空分組不會觸發執行或喚醒電腦。",
+        ["Sched_RemoveGroup"] = "刪除分組",
+        ["Sched_ConfirmRemove"] = "刪除分組「{0}」及其時間點？專案與檔案都會保留。",
+        ["Sched_Once"] = "每天成功一次",
+        ["Sched_Every"] = "每個時間點都執行",
+        ["Sched_AddTime"] = "＋ 新增時間點",
+        ["Sched_EnableTime"] = "啟用此時間點",
+        ["Sched_RemoveTime"] = "刪除時間點",
+        ["Sched_LastPower"] = "當天有定時排程時，僅在最後一個啟用的時間點執行完畢後才執行電源操作。其他日期沿用下方設定。",
+        ["Sched_GroupHelp"] = "新增分組，勾選專案並啟用時間點，或設定啟動時自動執行。",
+        ["Sched_ManualHint"] = "本輪結束後自動移出已執行專案，可隨時重新加入。定時分組不受影響。",
         ["Sched_Title"] = "定時排程",
         ["Sched_Subtitle"] = "在設定時間自動執行佇列，到點前喚醒電腦，並選擇佇列完成後電腦要做什麼。",
         ["Sched_NextRunLabel"] = "下次定時執行",

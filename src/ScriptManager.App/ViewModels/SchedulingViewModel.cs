@@ -57,40 +57,47 @@ public partial class SchedulingViewModel : ViewModelBase
     public PowerCountdownViewModel Countdown { get; }
 
     public const int MinuteStep = 10;
-    private static readonly TimeSpan DefaultTime = new(4, 30, 0);
+    public static TimeSpan Snap(TimeSpan time) => new(time.Hours, time.Minutes / MinuteStep * MinuteStep, 0);
 
-    /// <summary>Run the queue every day at <see cref="DailyTime"/>.</summary>
-    [ObservableProperty]
-    private bool _dailyRunEnabled;
+    public ObservableCollection<ScheduleGroupViewModel> Groups { get; } = [];
+    public Func<IEnumerable<ScriptItemViewModel>> Projects { get; set; } = () => [];
+    public Func<string, string, string, Task<bool>>? ConfirmRemoval { get; set; }
 
-    /// <summary>The daily run time, in 10-minute steps.</summary>
-    [ObservableProperty]
-    private TimeSpan? _dailyTime = DefaultTime;
-
-    /// <summary>Rounds down to the 10-minute step the time picker offers.</summary>
-    public static TimeSpan Snap(TimeSpan time)
-        => new(time.Hours, time.Minutes / MinuteStep * MinuteStep, 0);
-
-    /// <summary>The single daily entry as stored, from the page's current values.</summary>
-    private List<ScheduledRunTime> CurrentTimes() => new()
+    public void ForgetProject(string id)
     {
-        new ScheduledRunTime
-        {
-            Enabled = DailyRunEnabled,
-            Time = ScheduledRunTime.FormatTime(DailyTime ?? DefaultTime),
-            Days = ScheduledRunTime.AllDays()
-        }
-    };
+        var removed = 0;
+        foreach (var group in _appState.Scheduling.Groups)
+            removed += group.ProjectIds.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
+        if (removed > 0) ScheduleCommit();
+    }
 
-    partial void OnDailyRunEnabledChanged(bool value) => ScheduleCommit();
-
-    partial void OnDailyTimeChanged(TimeSpan? value)
+    public void RefreshMembers()
     {
-        if (value is { } t && Snap(t) != t)
-        {
-            DailyTime = Snap(t);
-            return;
-        }
+        foreach (var group in Groups) group.RefreshMembers(Projects());
+        RefreshOverview();
+    }
+
+    [RelayCommand]
+    private void AddGroup()
+    {
+        var n = Groups.Count + 1;
+        while (Groups.Any(g => g.Name == Loc.Format("Sched_GroupName", n))) n++;
+        var model = new ScheduleGroup { Name = Loc.Format("Sched_GroupName", n) };
+        _appState.Scheduling.Groups.Add(model);
+        var group = new ScheduleGroupViewModel(model, ScheduleCommit);
+        group.RefreshMembers(Projects());
+        Groups.Add(group);
+        group.AddTimeCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private async Task RemoveGroupAsync(ScheduleGroupViewModel? group)
+    {
+        if (group is null) return;
+        if (ConfirmRemoval is not null && !await ConfirmRemoval(Loc.Get("Sched_RemoveGroup"),
+                Loc.Format("Sched_ConfirmRemove", group.Name), Loc.Get("Custom_Remove"))) return;
+        Groups.Remove(group);
+        _appState.Scheduling.Groups.Remove(group.Model);
         ScheduleCommit();
     }
 
@@ -270,10 +277,12 @@ public partial class SchedulingViewModel : ViewModelBase
             ExitAppOnQueueSuccess = s.ExitAppOnQueueSuccess;
             KeepAwakeWhileRunning = s.KeepAwakeWhileRunning;
 
-            // One daily time; older state may hold several, of which the first is kept.
-            var first = s.Times.FirstOrDefault();
-            DailyRunEnabled = first?.Enabled ?? false;
-            DailyTime = Snap(first?.TryGetTimeOfDay() ?? DefaultTime);
+            s.MigrateLegacyTimes(_appState.AddedProjectIds.Where(id =>
+                _appState.Scripts.GetValueOrDefault(id)?.QueueTask is not null), Loc.Get("Sched_DefaultGroup"));
+            Groups.Clear();
+            foreach (var model in s.Groups)
+                Groups.Add(new ScheduleGroupViewModel(model, ScheduleCommit));
+            RefreshMembers();
         }
         finally
         {
@@ -308,7 +317,7 @@ public partial class SchedulingViewModel : ViewModelBase
         OnPropertyChanged(nameof(WakeTimerStatusText));
         OnPropertyChanged(nameof(PowerActionHint));
         Countdown.RefreshLocalization();
-        RefreshOverview();
+        RefreshMembers();
     }
 
     /// <summary>Re-reads the power plan's wake timer setting (cheap; called when the page opens).</summary>
@@ -332,8 +341,8 @@ public partial class SchedulingViewModel : ViewModelBase
     public void RefreshOverview()
     {
         var now = DateTime.Now;
-        // The rows on the page, which may hold edits not saved yet.
-        var next = ScheduledRunPlanner.NextRun(CurrentTimes(), now);
+        var settings = _appState.Scheduling;
+        var next = ScheduledRunPlanner.NextRun(settings.ActiveTimes(), now);
         var action = SelectedPowerAction.Action;
 
         HasNextRun = next is not null;
@@ -342,6 +351,10 @@ public partial class SchedulingViewModel : ViewModelBase
             NextRunText = $"{DayLabel(n.Date, now.Date)} {n:HH:mm}";
             NextRunRelativeText = RelativeText(n - now);
 
+            var names = settings.Groups.Where(g => g.ProjectIds.Count > 0 && ScheduledRunPlanner.NextRun(g.Times, now) == n)
+                .Select(g => g.Name).Where(name => name.Length > 0);
+            NextRunText += " · " + string.Join(" / ", names);
+            if (!GroupSchedulePlanner.IsFinalSlot(settings, n)) action = PostQueuePowerAction.None;
             var parts = new List<string>();
             if (WakeToRun)
                 parts.Add(Loc.Format("Sched_DetailWakeAt", n.AddMinutes(-SelectedWakeLead.Value).ToString("HH:mm")));
@@ -357,7 +370,7 @@ public partial class SchedulingViewModel : ViewModelBase
             NextRunText = Loc.Get("Sched_NoTimes");
             NextRunRelativeText = string.Empty;
             NextRunDetailText = AutoRunMode == QueueAutoRunMode.Never
-                ? Loc.Get("Sched_NoTimesHint")
+                ? Loc.Get("Sched_GroupHelp")
                 : Loc.Format("Sched_StartupOnlyHint", SelectedAutoRunOption.Label);
             SummaryText = AutoRunMode == QueueAutoRunMode.Never
                 ? (action == PostQueuePowerAction.None ? Loc.Get("Sched_QueueSummaryManual") : Loc.Format("Sched_QueueSummaryThen", PowerCountdownViewModel.ActionName(action)))
@@ -367,7 +380,7 @@ public partial class SchedulingViewModel : ViewModelBase
 
         var anyAutomatic = next is not null || AutoRunMode != QueueAutoRunMode.Never;
         var queued = QueuedCountProvider?.Invoke() ?? 1;
-        OverviewWarning = anyAutomatic && queued == 0
+        OverviewWarning = anyAutomatic && next is null && queued == 0
             ? Loc.Get("Sched_WarnQueueEmpty")
             : next is not null && WakeToRun && WakeTimerState is WakeTimerState.Disabled or WakeTimerState.ImportantOnly
                 ? Loc.Get("Sched_WarnWakeTimersOff")
@@ -421,12 +434,6 @@ public partial class SchedulingViewModel : ViewModelBase
 
     private async Task CommitTimesAsync()
     {
-        var s = _appState.Scheduling;
-        s.Times = CurrentTimes();
-        // A slot that has just passed must not fire because it was added or edited.
-        var now = DateTime.Now;
-        if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.CatchUpWindow) is { } due)
-            s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
         await _stateStore.SaveAsync(_appState);
         RefreshOverview();
         ScheduleChanged?.Invoke();

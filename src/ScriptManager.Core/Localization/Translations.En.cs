@@ -709,6 +709,24 @@ internal static partial class Translations
         // Scheduling
         ["Nav_Scheduling"] = "Scheduling",
         ["Queue_EditSchedule"] = "Schedule…",
+        ["Sched_Groups"] = "Scheduled groups",
+        ["Sched_GroupsHint"] = "Select projects and enable times. Groups persist independently of the manual queue. Overlapping projects run once per time slot.",
+        ["Sched_AddGroup"] = "＋ Add group",
+        ["Sched_GroupName"] = "Group {0}",
+        ["Sched_DefaultGroup"] = "Previous schedule",
+        ["Sched_GroupPlaceholder"] = "Group name",
+        ["Sched_Members"] = "Projects",
+        ["Sched_EmptyGroup"] = "Select projects. Empty groups do not run or wake the computer.",
+        ["Sched_RemoveGroup"] = "Delete group",
+        ["Sched_ConfirmRemove"] = "Delete group “{0}” and its times? Projects and files will be kept.",
+        ["Sched_Once"] = "Once per day on success",
+        ["Sched_Every"] = "Every time slot",
+        ["Sched_AddTime"] = "＋ Add time",
+        ["Sched_EnableTime"] = "Enable time",
+        ["Sched_RemoveTime"] = "Remove time",
+        ["Sched_LastPower"] = "On scheduled days, the power action applies only after the final enabled time slot. Otherwise the settings below apply.",
+        ["Sched_GroupHelp"] = "Add a group, select projects and enable times, or set an automatic run on startup.",
+        ["Sched_ManualHint"] = "Finished entries leave the queue after each run. You can add them again. Scheduled groups are unaffected.",
         ["Sched_Title"] = "Scheduling",
         ["Sched_Subtitle"] = "Run the queue at set times, wake this PC for it, and choose what the PC does when the queue is done.",
         ["Sched_NextRunLabel"] = "Next scheduled run",

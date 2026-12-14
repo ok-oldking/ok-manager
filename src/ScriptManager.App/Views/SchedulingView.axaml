@@ -88,24 +88,72 @@
                 </StackPanel>
             </Border>
 
-            <!-- Run every day at a set time -->
+            <!-- The manual queue is transient. Membership here survives every run. -->
             <Border Classes="card">
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding [Sched_TimesTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
-                            <TextBlock Text="{Binding [Sched_TimesDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding [Sched_Groups], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                            <TextBlock Text="{Binding [Sched_GroupsHint], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
-                                      IsChecked="{Binding DailyRunEnabled}" />
+                        <Button Grid.Column="1" Content="{Binding [Sched_AddGroup], Source={x:Static loc:Loc.Instance}}" Classes="accent" VerticalAlignment="Top"
+                                Command="{Binding AddGroupCommand}" />
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="12" IsEnabled="{Binding DailyRunEnabled}">
-                        <TextBlock Classes="field-label" Text="{Binding [Sched_DailyTimeLabel], Source={x:Static loc:Loc.Instance}}" />
-                        <TimePicker SelectedTime="{Binding DailyTime}"
-                                    ClockIdentifier="24HourClock"
-                                    MinuteIncrement="10"
-                                    MinWidth="0" Width="150" />
-                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Groups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ScheduleGroupViewModel">
+                                <Border CornerRadius="8" Margin="0,4" Padding="14" BorderThickness="1"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                    <StackPanel Spacing="10">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                            <TextBox Text="{Binding Name}" PlaceholderText="{Binding [Sched_GroupPlaceholder], Source={x:Static loc:Loc.Instance}}" MaxLength="50" />
+                                            <ComboBox Grid.Column="1" SelectedIndex="{Binding Frequency, Mode=TwoWay}" MinWidth="155">
+                                                <ComboBoxItem Content="{Binding [Sched_Once], Source={x:Static loc:Loc.Instance}}" />
+                                                <ComboBoxItem Content="{Binding [Sched_Every], Source={x:Static loc:Loc.Instance}}" />
+                                            </ComboBox>
+                                            <Button Grid.Column="2" Content="{Binding [Sched_RemoveGroup], Source={x:Static loc:Loc.Instance}}" CommandParameter="{Binding}"
+                                                    Command="{Binding $parent[UserControl].((vm:SchedulingViewModel)DataContext).RemoveGroupCommand}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding [Sched_Members], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding [Sched_EmptyGroup], Source={x:Static loc:Loc.Instance}}" IsVisible="{Binding Empty}" Classes="muted" TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding Members}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="18" LineSpacing="4" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ScheduleMemberViewModel">
+                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding Selected}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding [Sched_DailyTimeLabel], Source={x:Static loc:Loc.Instance}}" Classes="field-label" FontWeight="SemiBold" />
+                                            <Button Grid.Column="1" Content="{Binding [Sched_AddTime], Source={x:Static loc:Loc.Instance}}" Command="{Binding AddTimeCommand}" />
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Times}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel ItemSpacing="12" LineSpacing="8" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ScheduleTimeViewModel">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <ToggleSwitch OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                                                      IsChecked="{Binding Enabled}" AutomationProperties.Name="{Binding [Sched_EnableTime], Source={x:Static loc:Loc.Instance}}" />
+                                                        <TimePicker SelectedTime="{Binding Time}" ClockIdentifier="24HourClock" MinuteIncrement="10"
+                                                                    MinWidth="0" Width="132" />
+                                                        <Button Content="×" Padding="9,4" ToolTip.Tip="{Binding [Sched_RemoveTime], Source={x:Static loc:Loc.Instance}}"
+                                                                AutomationProperties.Name="{Binding [Sched_RemoveTime], Source={x:Static loc:Loc.Instance}}" CommandParameter="{Binding}"
+                                                                Command="{Binding $parent[ItemsControl].((vm:ScheduleGroupViewModel)DataContext).RemoveTimeCommand}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
 
@@ -185,7 +233,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding [Sched_AfterTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
-                            <TextBlock Text="{Binding [Sched_AfterDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding [Sched_LastPower], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
                         <ComboBox Grid.Column="1" Width="200" VerticalAlignment="Center"
                                   ItemsSource="{Binding PowerActions}"
