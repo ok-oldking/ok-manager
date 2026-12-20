@@ -1283,7 +1283,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
     /// <summary>
     /// Computes the next (ReadOnly, GameMouse) state when one of the two preview input-mode toggles is clicked.
-    /// Read-only and game mouse are mutually exclusive so turning one on automatically turns the other off.
+    /// Game mouse requires explicitly leaving read-only mode first.
     /// </summary>
     public static (bool ReadOnly, bool GameMouse) ResolveInputModeToggle(
         bool currentReadOnly,
@@ -1296,8 +1296,7 @@ public sealed class RdpChildSessionHost : IDisposable
             return (nextReadOnly, nextReadOnly ? false : currentGameMouse);
         }
 
-        var nextGameMouse = !currentGameMouse;
-        return (nextGameMouse ? false : currentReadOnly, nextGameMouse);
+        return (currentReadOnly, !currentReadOnly && !currentGameMouse);
     }
 
     /// <summary>
@@ -1899,7 +1898,7 @@ public sealed class RdpChildSessionHost : IDisposable
         private bool _audioMuted = true;
         private readonly System.Windows.Forms.Timer _gameMouseTimer;
         private bool _gameMouseEnabled;
-        private bool _readOnlyEnabled;
+        private bool _readOnlyEnabled = true;
         private bool _altReleased;
         private bool _gameMouseAgentReady;
         private bool _sessionCursorVisible;
@@ -2894,7 +2893,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void ApplyReadOnlyState()
         {
-            _startButton.Enabled = _switcherButton.Enabled = !_readOnlyEnabled;
+            _startButton.Enabled = _switcherButton.Enabled = _gameMouseButton.Enabled = !_readOnlyEnabled;
             if (_axHost is null || _axHost.IsDisposed || !_axHost.IsHandleCreated)
                 return;
 
@@ -2927,13 +2926,8 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void ToggleGameMouse()
         {
-            var (nextReadOnly, nextGameMouse) = ResolveInputModeToggle(_readOnlyEnabled, _gameMouseEnabled, togglingReadOnly: false);
-            if (_readOnlyEnabled != nextReadOnly)
-            {
-                _readOnlyEnabled = nextReadOnly;
-                ApplyReadOnlyState();
-                UpdateReadOnlyButton();
-            }
+            if (_readOnlyEnabled) return;
+            var (_, nextGameMouse) = ResolveInputModeToggle(_readOnlyEnabled, _gameMouseEnabled, togglingReadOnly: false);
             _gameMouseEnabled = nextGameMouse;
             _altReleased = false;
             if (_gameMouseEnabled)
@@ -3704,6 +3698,9 @@ public sealed class RdpChildSessionHost : IDisposable
 
         public void SetPreviewVisible(bool visible)
         {
+            // The RDP host stays alive off-screen. Input permission lasts only for this viewing session.
+            if (!visible && !_readOnlyEnabled)
+                ToggleReadOnly();
             _previewVisible = visible;
             ApplyAudioMute();
             if (visible)

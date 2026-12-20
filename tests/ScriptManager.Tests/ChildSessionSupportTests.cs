@@ -457,7 +457,7 @@ public sealed class ChildSessionSupportTests
     [InlineData(false, true, true, true, false)]
     [InlineData(false, false, false, false, true)]
     [InlineData(false, true, false, false, false)]
-    [InlineData(true, false, false, false, true)]
+    [InlineData(true, false, false, true, false)]
     public void ResolveInputModeToggle_ReadOnlyAndGameMouseAreMutuallyExclusive(
         bool currentReadOnly,
         bool currentGameMouse,
