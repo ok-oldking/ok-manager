@@ -219,6 +219,29 @@ public sealed class ProjectBarTests : IDisposable
     }
 
     [Fact]
+    public async Task FinishedEntriesLeaveQueueAndCanRejoinOnSameDay()
+    {
+        var list = CreateList(new AppState());
+        var item = new ScriptItemViewModel(_manifest, new InstalledScriptState { QueueTask = "" }, _paths);
+        list.Scripts.Add(item);
+        var result = new RunHistoryItem { ScriptId = item.Id, Status = RunHistoryItemStatus.Cancelled };
+        await list.ClearFinishedQueueEntriesAsync([result]);
+        Assert.True(item.IsInQueue);
+        result.Status = RunHistoryItemStatus.Succeeded;
+        item.QueueStatus = QueueItemStatus.Succeeded;
+        await list.ClearFinishedQueueEntriesAsync([result]);
+        Assert.False(item.IsInQueue);
+        var saved = new StateStoreService(_paths).Load().Scripts[item.Id];
+        Assert.Null(saved.QueueTask);
+        Assert.Equal(item.RunTaskStateValue, saved.RunTask);
+        item.IsQueueEnabled = true;
+        Assert.True(item.IsInQueue);
+        Assert.False(item.IsQueueCompleted);
+        await list.ClearFinishedQueueEntriesAsync([new RunHistoryItem { ScriptId = "unrelated", Status = RunHistoryItemStatus.Succeeded }]);
+        Assert.True(item.IsInQueue);
+    }
+
+    [Fact]
     public void ManualHistoryDoesNotCompleteOrReopenAQueueEntry()
     {
         var list = CreateList(new AppState());

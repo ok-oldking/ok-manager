@@ -120,11 +120,14 @@ public sealed class AppState : IJsonOnDeserialized
     public QueueAutoRunMode QueueStartMode => Scheduling.Times.Any(t => t.ActiveTimeOfDay.HasValue)
         ? QueueAutoRunMode.Scheduled : QueueAutoRunMode;
 
+    public IEnumerable<ScheduledRunTime> ActiveSchedule() =>
+        QueueStartMode == QueueAutoRunMode.Scheduled ? Scheduling.ActiveTimes() : [];
+
     void IJsonOnDeserialized.OnDeserialized()
     {
         Scheduling ??= new SchedulingSettings();
         Scheduling.Times ??= [];
-        if (QueueStartMode == QueueAutoRunMode.Scheduled)
+        if (Scheduling.Times.Any(t => t.ActiveTimeOfDay.HasValue))
             QueueAutoRunMode = QueueAutoRunMode.Never;
     }
 
