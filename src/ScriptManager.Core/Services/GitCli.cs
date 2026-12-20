@@ -17,7 +17,7 @@ public static class GitCli
         full.AddRange(args);
         try
         {
-            return await ProcessRunner.RunAsync("git", full, workingDirectory, onLine, cancellationToken: ct).ConfigureAwait(false);
+            return await ProcessRunner.RunAsync("git", full, workingDirectory, onLine, UpdateProxy.Shared.EnvironmentForUpdate(), ct).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception)
         {

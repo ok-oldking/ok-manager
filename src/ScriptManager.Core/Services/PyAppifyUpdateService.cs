@@ -65,7 +65,7 @@ public sealed record PyAppifyApp(string InstallRoot, string Name, string AppDir)
 public sealed partial class PyAppifyUpdateService
 {
     private readonly LogHubService _logs;
-    private static readonly HttpClient DefaultIndexClient = new()
+    private static readonly HttpClient DefaultIndexClient = new(UpdateProxy.Shared.CreateHandler())
     {
         Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4 * 1024 * 1024
     };
@@ -402,13 +402,13 @@ public sealed partial class PyAppifyUpdateService
                 }
             },
             // Same isolation as the package's launcher .cmd.
-            environment: new Dictionary<string, string>
+            environment: UpdateProxy.Shared.EnvironmentForUpdate(new()
             {
                 ["PYTHONHOME"] = "",
                 ["PYTHONPATH"] = "",
                 ["PYTHONNOUSERSITE"] = "1",
                 ["VIRTUAL_ENV"] = ""
-            },
+            }),
             cancellationToken: ct).ConfigureAwait(false);
 
         if (result.ExitCode != 0)
