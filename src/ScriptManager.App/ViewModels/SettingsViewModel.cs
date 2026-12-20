@@ -37,6 +37,7 @@ public partial class SettingsViewModel : ViewModelBase
         _stateStore = stateStore;
         _appState = appState;
         _updateService = updateService;
+        _extendReportRetention = appState.ExtendReportRetention;
         _runReportEnabled = appState.RunReportEnabled;
 
         _languages = BuildLanguageOptions();
@@ -300,6 +301,14 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private NumberOption _selectedDailyResetHour;
+
+    [ObservableProperty] private bool _extendReportRetention;
+
+    async partial void OnExtendReportRetentionChanged(bool value)
+    {
+        _appState.ExtendReportRetention = value;
+        await _stateStore.SaveAsync(_appState);
+    }
 
     async partial void OnRunReportEnabledChanged(bool value)
     {

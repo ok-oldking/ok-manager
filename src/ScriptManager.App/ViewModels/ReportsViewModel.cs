@@ -164,8 +164,8 @@ public sealed partial class ReportsViewModel : ViewModelBase
         {
             var resetText = DailyResetSchedule.FormatResetHour(_resetHourProvider());
             return TotalRunCount == 0
-                ? Loc.Format("Reports_SubtitleEmpty", resetText)
-                : Loc.Format("Reports_SubtitleCount", TotalRunCount, resetText);
+                ? Loc.Format("Reports_SubtitleEmpty", resetText, _store.RetentionDays)
+                : Loc.Format("Reports_SubtitleCount", TotalRunCount, resetText, _store.RetentionDays);
         }
     }
 
@@ -174,6 +174,31 @@ public sealed partial class ReportsViewModel : ViewModelBase
 
     /// <summary>Raised on the UI thread whenever run history is loaded or updated.</summary>
     public event Action<IReadOnlyList<RunHistoryEntry>>? HistoryUpdated;
+
+    public Func<string, string, string, Task<bool>>? ConfirmCleanup { get; set; }
+    public Func<Task>? CleanupCompleted { get; set; }
+    public Func<bool>? IsRunning { get; set; }
+    public Func<Task>? PreserveDailyProgress { get; set; }
+
+    [RelayCommand]
+    private async Task CleanReportsAsync(string? parameter)
+    {
+        if (!Enum.TryParse<ReportRange>(parameter, out var range) || ConfirmCleanup is null) return;
+        try
+        {
+            if (IsRunning?.Invoke() == true) { StatusMessage = Loc.Get("Reports_Busy"); return; }
+            var label = Loc.Get("Reports_" + range);
+            if (!await ConfirmCleanup(label, Loc.Format("Reports_Confirm", label), Loc.Get("Reports_Clean"))) return;
+            if (range == ReportRange.All && PreserveDailyProgress is not null) await PreserveDailyProgress();
+            if (IsRunning?.Invoke() == true) { StatusMessage = Loc.Get("Reports_Busy"); return; }
+            var now = DateTimeOffset.Now;
+            var result = await Task.Run(() => _store.CleanAsync(range, now));
+            if (CleanupCompleted is not null) await CleanupCompleted();
+            await RefreshAsync();
+            StatusMessage = Loc.Format("Reports_CleanResult", result.Entries, result.Folders, result.Failed);
+        }
+        catch (Exception ex) { StatusMessage = Loc.Format("Reports_CleanError", ex.Message); }
+    }
 
     public void RefreshLocalization() => Regroup();
 
