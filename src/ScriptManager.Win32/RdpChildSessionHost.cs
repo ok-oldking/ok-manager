@@ -1852,6 +1852,27 @@ public sealed class RdpChildSessionHost : IDisposable
         }
     }
 
+    // Both direct and normal previews use the same RDP input window.
+    internal sealed class PreviewInput
+    {
+        public bool ReadOnly { get; private set; } = true;
+        public bool GameMouse { get; private set; }
+        public bool Visible { get; private set; }
+        public bool AllowInput => Visible && !ReadOnly;
+
+        public void SetVisible(bool visible)
+        {
+            Visible = visible;
+            if (!visible) (ReadOnly, GameMouse) = (true, false);
+        }
+
+        public void Toggle(bool readOnly)
+        {
+            if (Visible)
+                (ReadOnly, GameMouse) = ResolveInputModeToggle(ReadOnly, GameMouse, readOnly);
+        }
+    }
+
     private sealed class RdpHostForm : Form
     {
         private readonly string _clsid;
@@ -1897,8 +1918,7 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly ProcessAudioMuter _audioMuter = new(muted: true);
         private bool _audioMuted = true;
         private readonly System.Windows.Forms.Timer _gameMouseTimer;
-        private bool _gameMouseEnabled;
-        private bool _readOnlyEnabled = true;
+        private readonly PreviewInput _input = new();
         private bool _altReleased;
         private bool _gameMouseAgentReady;
         private bool _sessionCursorVisible;
@@ -1914,7 +1934,6 @@ public sealed class RdpChildSessionHost : IDisposable
         private readonly RdpEventSink _eventSink;
         private RdpLoopbackCredential? _activeCredential;
         private bool _allowClose;
-        private bool _previewVisible;
         private bool _isFullScreen;
         private int _desktopWidth = 1920;
         private int _desktopHeight = 1080;
@@ -2294,7 +2313,7 @@ public sealed class RdpChildSessionHost : IDisposable
                     {
                         BeginInvoke(() =>
                         {
-                            if (!IsDisposed && _previewVisible)
+                            if (!IsDisposed && _input.Visible)
                             {
                                 EnterFullScreen();
                             }
@@ -2553,7 +2572,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 barButton.Padding = new Padding(fsPadX, 0, fsPadX, 0);
                 barButton.MinimumSize = new Size(0, _barButtonHeight);
             }
-            if (_readOnlyEnabled)
+            if (_input.ReadOnly)
             {
                 var readOnlyPadX = _isMiniMode ? ScalePx(8) : fsPadX;
                 _readOnlyButton.MinimumSize = new Size(0, _barButtonHeight);
@@ -2612,7 +2631,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void RequestShortcut(string shortcut)
         {
-            if (_readOnlyEnabled) return;
+            if (!_input.AllowInput) return;
             ShortcutRequested?.Invoke(shortcut);
             // Hand the keyboard to the session so the switcher or Start menu can be used right away.
             try { _axHost.Focus(); } catch { /* not connected yet */ }
@@ -2627,7 +2646,7 @@ public sealed class RdpChildSessionHost : IDisposable
         }
 
         /// <summary>Muted when the user muted it, and always while the preview is hidden or not the active window.</summary>
-        private void ApplyAudioMute() => _audioMuter.SetMuted(_audioMuted || !_previewVisible || !_isActiveWindow);
+        private void ApplyAudioMute() => _audioMuter.SetMuted(_audioMuted || !_input.Visible || !_isActiveWindow);
 
         private bool _isActiveWindow;
 
@@ -2662,7 +2681,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void ApplyTopMostState()
         {
-            var desired = _isTopMost && _previewVisible && !_isFullScreen;
+            var desired = _isTopMost && _input.Visible && !_isFullScreen;
             if (TopMost != desired)
                 TopMost = desired;
         }
@@ -2679,7 +2698,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void ToggleMiniMode()
         {
-            if (!_previewVisible || IsDisposed) return;
+            if (!_input.Visible || IsDisposed) return;
 
             if (!_isMiniMode)
             {
@@ -2876,11 +2895,15 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void ToggleReadOnly()
         {
-            var (nextReadOnly, nextGameMouse) = ResolveInputModeToggle(_readOnlyEnabled, _gameMouseEnabled, togglingReadOnly: true);
-            _readOnlyEnabled = nextReadOnly;
-            if (_gameMouseEnabled != nextGameMouse)
+            var wasGaming = _input.GameMouse;
+            _input.Toggle(readOnly: true);
+            RefreshInputMode(wasGaming);
+        }
+
+        private void RefreshInputMode(bool wasGaming)
+        {
+            if (wasGaming && !_input.GameMouse)
             {
-                _gameMouseEnabled = nextGameMouse;
                 _altReleased = false;
                 _gameMouseTimer.Stop();
                 _gameMouse.Release();
@@ -2888,17 +2911,17 @@ public sealed class RdpChildSessionHost : IDisposable
             }
             ApplyReadOnlyState();
             UpdateReadOnlyButton();
-            DiagnosticLog?.Invoke(_readOnlyEnabled ? "已开启只读模式。" : "已关闭只读模式。");
+            DiagnosticLog?.Invoke(_input.ReadOnly ? "已开启只读模式。" : "已关闭只读模式。");
         }
 
         private void ApplyReadOnlyState()
         {
-            _startButton.Enabled = _switcherButton.Enabled = _gameMouseButton.Enabled = !_readOnlyEnabled;
+            _startButton.Enabled = _switcherButton.Enabled = _gameMouseButton.Enabled = _input.AllowInput;
             if (_axHost is null || _axHost.IsDisposed || !_axHost.IsHandleCreated)
                 return;
 
-            EnableWindow(_axHost.Handle, !_readOnlyEnabled);
-            if (_readOnlyEnabled && IsSessionViewFocused())
+            EnableWindow(_axHost.Handle, _input.AllowInput);
+            if (_input.ReadOnly && IsSessionViewFocused())
             {
                 ActiveControl = null;
                 if (IsHandleCreated)
@@ -2908,7 +2931,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdateReadOnlyButton()
         {
-            if (_readOnlyEnabled)
+            if (_input.ReadOnly)
             {
                 ReplaceControlFont(_readOnlyButton, CreateUiFont(9f));
                 _readOnlyButton.Text = $"◉  {Loc.Get("Child_PreviewReadOnly")}";
@@ -2918,19 +2941,18 @@ public sealed class RdpChildSessionHost : IDisposable
                 ReplaceControlFont(_readOnlyButton, new Font("Segoe MDL2 Assets", 10.5f, FontStyle.Regular));
                 _readOnlyButton.Text = "\uE890";
             }
-            StyleToggleButton(_readOnlyButton, _readOnlyEnabled);
-            _barToolTip.SetToolTip(_readOnlyButton, Loc.Get(_readOnlyEnabled ? "Child_PreviewReadOnlyOnTip" : "Child_PreviewReadOnlyOffTip"));
+            StyleToggleButton(_readOnlyButton, _input.ReadOnly);
+            _barToolTip.SetToolTip(_readOnlyButton, Loc.Get(_input.ReadOnly ? "Child_PreviewReadOnlyOnTip" : "Child_PreviewReadOnlyOffTip"));
             // The button switches between a compact icon and a labeled pill; re-lay out the title bar.
             if (_topBar is not null) ApplyTopBarDpiLayout();
         }
 
         private void ToggleGameMouse()
         {
-            if (_readOnlyEnabled) return;
-            var (_, nextGameMouse) = ResolveInputModeToggle(_readOnlyEnabled, _gameMouseEnabled, togglingReadOnly: false);
-            _gameMouseEnabled = nextGameMouse;
+            if (!_input.AllowInput) return;
+            _input.Toggle(readOnly: false);
             _altReleased = false;
-            if (_gameMouseEnabled)
+            if (_input.GameMouse)
             {
                 _gameMouseTimer.Start();
                 // Hand the mouse to the session right away, the same as clicking into it.
@@ -2942,7 +2964,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 _gameMouse.Release();
             }
             UpdateGameMouseButton();
-            DiagnosticLog?.Invoke(_gameMouseEnabled ? "已开启游戏鼠标模式。" : "已关闭游戏鼠标模式。");
+            DiagnosticLog?.Invoke(_input.GameMouse ? "已开启游戏鼠标模式。" : "已关闭游戏鼠标模式。");
         }
 
         /// <summary>
@@ -2953,10 +2975,9 @@ public sealed class RdpChildSessionHost : IDisposable
         private void UpdateGameMouseCapture()
         {
             const int VK_MENU = 0x12;
-            var focused = _gameMouseEnabled
-                          && !_readOnlyEnabled
+            var focused = _input.GameMouse
+                          && _input.AllowInput
                           && _gameMouseAgentReady
-                          && _previewVisible
                           && Visible
                           && WindowState != FormWindowState.Minimized
                           && GetForegroundWindow() == Handle
@@ -3002,11 +3023,11 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdateGameMouseButton()
         {
-            _gameMouseButton.Text = _gameMouseEnabled
+            _gameMouseButton.Text = _input.GameMouse
                 ? $"◉  {Loc.Get("Child_PreviewGameMouseOn")}"
                 : $"○  {Loc.Get("Child_PreviewGameMouse")}";
-            StyleToggleButton(_gameMouseButton, _gameMouseEnabled);
-            _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_gameMouseEnabled ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
+            StyleToggleButton(_gameMouseButton, _input.GameMouse);
+            _barToolTip.SetToolTip(_gameMouseButton, Loc.Get(_input.GameMouse ? "Child_PreviewGameMouseOnTip" : "Child_PreviewGameMouseOffTip"));
             // The label changes width; re-lay out the title bar.
             if (_topBar is not null) ApplyTopBarDpiLayout();
         }
@@ -3438,7 +3459,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 _lastVisibleLocation = new Point(
                     wa.Left + Math.Max(0, (wa.Width - _lastVisibleSize.Width) / 2),
                     wa.Top + Math.Max(0, (wa.Height - _lastVisibleSize.Height) / 2));
-                if (_previewVisible && !_isFullScreen && WindowState == FormWindowState.Normal)
+                if (_input.Visible && !_isFullScreen && WindowState == FormWindowState.Normal)
                 {
                     Size = _lastVisibleSize;
                     Location = _lastVisibleLocation;
@@ -3699,9 +3720,11 @@ public sealed class RdpChildSessionHost : IDisposable
         public void SetPreviewVisible(bool visible)
         {
             // The RDP host stays alive off-screen. Input permission lasts only for this viewing session.
-            if (!visible && !_readOnlyEnabled)
-                ToggleReadOnly();
-            _previewVisible = visible;
+            var wasInteractive = _input.AllowInput;
+            var wasGaming = _input.GameMouse;
+            _input.SetVisible(visible);
+            if (!visible && wasInteractive)
+                RefreshInputMode(wasGaming);
             ApplyAudioMute();
             if (visible)
             {
@@ -3732,7 +3755,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void EnterFullScreen()
         {
-            if (_isFullScreen || !_previewVisible || IsDisposed)
+            if (_isFullScreen || !_input.Visible || IsDisposed)
                 return;
 
             _savedWindowState = WindowState;
@@ -3784,7 +3807,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 return;
 
             _isFullScreen = false;
-            if (_previewVisible)
+            if (_input.Visible)
             {
                 RestoreNormalWindow(_savedWindowState);
             }
@@ -3799,7 +3822,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         private void UpdateFullScreenExitOverlay()
         {
-            if (!_isFullScreen || !_previewVisible || IsDisposed || _exitOverlay.IsDisposed)
+            if (!_isFullScreen || !_input.Visible || IsDisposed || _exitOverlay.IsDisposed)
             {
                 _fullScreenHoverTimer.Stop();
                 if (!_exitOverlay.IsDisposed && _exitOverlay.Visible)
