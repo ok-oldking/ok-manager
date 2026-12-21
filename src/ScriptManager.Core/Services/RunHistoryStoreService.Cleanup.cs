@@ -8,6 +8,50 @@ public enum ReportRange { All, ThreeDays, SevenDays, OneMonth }
 
 public sealed partial class RunHistoryStoreService
 {
+    // The IO semaphore alone cannot cover the interval between starting a script and
+    // writing its history. Runs may overlap each other, but never a cleanup.
+    private readonly object _activityLock = new();
+    private int _activeRuns;
+    private TaskCompletionSource? _cleanup;
+
+    private sealed class Lease(Action release) : IDisposable
+    {
+        private Action? _release = release;
+        public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+    }
+
+    public async ValueTask<IDisposable> EnterRunAsync()
+    {
+        while (true)
+        {
+            Task pending;
+            lock (_activityLock)
+            {
+                if (_cleanup is null)
+                {
+                    _activeRuns++;
+                    return new Lease(() => { lock (_activityLock) _activeRuns--; });
+                }
+                pending = _cleanup.Task;
+            }
+            await pending.ConfigureAwait(false);
+        }
+    }
+
+    public IDisposable? TryBeginCleanup()
+    {
+        lock (_activityLock)
+        {
+            if (_activeRuns != 0 || _cleanup is not null) return null;
+            var done = _cleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return new Lease(() =>
+            {
+                lock (_activityLock) _cleanup = null;
+                done.SetResult();
+            });
+        }
+    }
+
     public async Task<(int Entries, int Folders, int Failed)> CleanAsync(ReportRange range, DateTimeOffset now)
     {
         var cutoff = range switch

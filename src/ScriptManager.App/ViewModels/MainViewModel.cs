@@ -896,6 +896,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task StartScriptAsync(ScriptItemViewModel item)
     {
+        using var run = await _runHistoryStore.EnterRunAsync();
+        if (_disposed) return;
         if (!item.CanStart || item.IsSingleRun) return;
 
         var mode = item.OpenUiSessionMode;
@@ -992,6 +994,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// </param>
     private async Task RunQueueAsync(bool isAutomatic, ScriptItemViewModel? only = null)
     {
+        using var run = await _runHistoryStore.EnterRunAsync();
+        if (_disposed) return;
         if (QueueVm.IsQueueRunning) return;
         if (QueueVm.IsSingleRunActive)
         {

@@ -189,8 +189,9 @@ public sealed partial class ReportsViewModel : ViewModelBase
             if (IsRunning?.Invoke() == true) { StatusMessage = Loc.Get("Reports_Busy"); return; }
             var label = Loc.Get("Reports_" + range);
             if (!await ConfirmCleanup(label, Loc.Format("Reports_Confirm", label), Loc.Get("Reports_Clean"))) return;
+            using var cleanup = _store.TryBeginCleanup();
+            if (cleanup is null || IsRunning?.Invoke() == true) { StatusMessage = Loc.Get("Reports_Busy"); return; }
             if (range == ReportRange.All && PreserveDailyProgress is not null) await PreserveDailyProgress();
-            if (IsRunning?.Invoke() == true) { StatusMessage = Loc.Get("Reports_Busy"); return; }
             var now = DateTimeOffset.Now;
             var result = await Task.Run(() => _store.CleanAsync(range, now));
             if (CleanupCompleted is not null) await CleanupCompleted();

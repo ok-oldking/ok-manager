@@ -36,6 +36,54 @@ public sealed class RunHistoryStoreTests : IDisposable
         Assert.Equal(RunHistoryItemStatus.Failed, DailyResetSchedule.GetQueueProgress([retry], day, state)["demo"].Status);
     }
 
+    [Fact]
+    public async Task ScheduledRunDuringClearAllWaitsAndKeepsItsHistoryAndReport()
+    {
+        var now = DateTimeOffset.Now;
+        var directory = RunMonitor.NewReportDirectory(_paths, "scheduled", now.LocalDateTime);
+        var report = Path.Combine(directory, "report.html");
+        async Task ScheduledRun()
+        {
+            using var run = await _store.EnterRunAsync();
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(report, "new");
+            await _store.AddAsync(new RunHistoryEntry
+            {
+                IsQueueRun = true, StartedAt = now,
+                Items = [new() { ScriptId = "scheduled", ReportPath = report }]
+            });
+        }
+
+        await _store.AddAsync(new RunHistoryEntry { StartedAt = now.AddHours(-1) });
+        Task scheduled;
+        using (var cleanup = _store.TryBeginCleanup())
+        {
+            Assert.NotNull(cleanup);
+            scheduled = ScheduledRun(); // After the progress snapshot, before background deletion.
+            Assert.False(scheduled.IsCompleted);
+            Assert.False(File.Exists(report));
+            Assert.Equal(1, (await _store.CleanAsync(ReportRange.All, now)).Entries);
+            Assert.False(scheduled.IsCompleted);
+        }
+        await scheduled.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("new", File.ReadAllText(report));
+        Assert.Equal(report, Assert.Single(Assert.Single(_store.Load()).Items).ReportPath);
+    }
+
+    [Fact]
+    public async Task CleanupDeclinedUntilAllConcurrentRunsFinishSaving()
+    {
+        using (var first = await _store.EnterRunAsync())
+        {
+            using (var second = await _store.EnterRunAsync())
+                Assert.Null(_store.TryBeginCleanup());
+            Assert.Null(_store.TryBeginCleanup());
+        }
+        using var cleanup = _store.TryBeginCleanup();
+        Assert.NotNull(cleanup);
+        Assert.Null(_store.TryBeginCleanup());
+    }
+
     [Theory]
     [InlineData(ReportRange.All, 0)]
     [InlineData(ReportRange.ThreeDays, 2)]
