@@ -111,7 +111,8 @@ public sealed partial class PyAppifyUpdateService
         // Killing either updater during replacement can interrupt rollback.
         var updateDir = Path.Combine(app.AppDir, ".update");
         CheckExit(await ProcessRunner.RunAsync(app.PythonExe,
-            ["-I", "-X", "utf8", "package_apply.py", "package-job.json"], updateDir, environment: UpdateProxy.Shared.EnvironmentForUpdate()).ConfigureAwait(false));
+            ["-I", "-X", "utf8", "package_apply.py", "package-job.json"], updateDir,
+            environment: UpdateProxy.Shared.EnvironmentForUpdate()).ConfigureAwait(false));
         const string prefix = "legacy-launcher:";
         var legacy = GitCli.SplitLines(result.StdOut).FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal));
         if (legacy != null && File.Exists(Path.Combine(app.AppDir, "pyappify-launcher.exe")))

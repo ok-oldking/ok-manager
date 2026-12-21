@@ -401,14 +401,7 @@ public sealed partial class PyAppifyUpdateService
                     progress?.Report(new InstallProgressReport("正在安装依赖（pip）", 70, Detail: line.Trim()));
                 }
             },
-            // Same isolation as the package's launcher .cmd.
-            environment: UpdateProxy.Shared.EnvironmentForUpdate(new()
-            {
-                ["PYTHONHOME"] = "",
-                ["PYTHONPATH"] = "",
-                ["PYTHONNOUSERSITE"] = "1",
-                ["VIRTUAL_ENV"] = ""
-            }),
+            environment: UpdateProxy.Shared.PipEnvironment(),
             cancellationToken: ct).ConfigureAwait(false);
 
         if (result.ExitCode != 0)

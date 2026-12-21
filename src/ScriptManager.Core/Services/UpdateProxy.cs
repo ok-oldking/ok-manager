@@ -22,17 +22,29 @@ public sealed class UpdateProxy : IWebProxy
     public void Configure(Uri? address) => _address = address;
     public ICredentials? Credentials { get; set; }
     public Uri? GetProxy(Uri destination) => _address ?? HttpClient.DefaultProxy.GetProxy(destination);
-    public bool IsBypassed(Uri host) => _address is null && HttpClient.DefaultProxy.IsBypassed(host);
+    public bool IsBypassed(Uri host) => _address is null ? HttpClient.DefaultProxy.IsBypassed(host) : host.IsLoopback;
     public HttpClientHandler CreateHandler() => new() { Proxy = this };
+
+    // Keep the bundled interpreter isolated just like the package's launcher.
+    public Dictionary<string, string> PipEnvironment() => EnvironmentForUpdate(new()
+    {
+        ["PYTHONHOME"] = "",
+        ["PYTHONPATH"] = "",
+        ["PYTHONNOUSERSITE"] = "1",
+        ["VIRTUAL_ENV"] = ""
+    });
 
     public Dictionary<string, string> EnvironmentForUpdate(Dictionary<string, string>? variables = null)
     {
-        variables ??= new();
+        // A caller can reuse its launch environment after the update, including after disabling the proxy.
+        var result = variables is null
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase);
         if (_address is { } address)
         {
-            variables["HTTP_PROXY"] = variables["HTTPS_PROXY"] = address.GetLeftPart(UriPartial.Authority);
-            variables["NO_PROXY"] = "localhost,127.0.0.1,::1";
+            result["HTTP_PROXY"] = result["HTTPS_PROXY"] = address.GetLeftPart(UriPartial.Authority);
+            result["NO_PROXY"] = "localhost,127.0.0.1,::1";
         }
-        return variables;
+        return result;
     }
 }
