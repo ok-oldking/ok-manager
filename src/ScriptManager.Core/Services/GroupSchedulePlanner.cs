@@ -11,7 +11,8 @@ public sealed record ScheduledBatch(DateTime Slot, IReadOnlyList<ScheduleGroup> 
     {
         var flows = new List<PlanFlow>();
         var claimed = new HashSet<PlannedProject>();
-        foreach (var plan in Groups)
+        // For identical timeline tasks, an unconditional run must win over a conditional one.
+        foreach (var plan in Groups.OrderBy(g => g.SkipCompleted))
         {
             var rows = new List<IReadOnlyList<PlannedProject>>();
             IEnumerable<PlanTasks> steps = plan.Mode switch
@@ -39,7 +40,7 @@ public sealed record ScheduledBatch(DateTime Slot, IReadOnlyList<ScheduleGroup> 
                 if (row.Count > 0) rows.Add(row);
             }
             if (simultaneous.Count > 0) rows.Add(simultaneous);
-            if (rows.Count > 0) flows.Add(new(plan.Name, rows));
+            if (rows.Count > 0) flows.Add(new(plan.Name, rows, plan.SkipCompleted));
         }
         return flows;
     }

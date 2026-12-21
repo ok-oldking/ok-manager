@@ -132,6 +132,7 @@ public sealed class SchedulingSettings
     // Legacy flat schedule, migrated with its queue membership when the app loads.
     public List<ScheduledRunTime> Times { get; set; } = new();
 
+    public bool RemoveSuccessfulQueueEntries { get; set; }
     public bool ParallelExecution { get; set; }
     public QueueEnvironment ParallelEnvironments { get; set; } = QueueEnvironment.All;
 
@@ -172,6 +173,7 @@ public sealed class SchedulingSettings
     {
         Groups = Groups?.Select(g => g.Clone()).ToList() ?? [],
         Times = Times?.Select(t => t.Clone()).ToList() ?? new(),
+        RemoveSuccessfulQueueEntries = RemoveSuccessfulQueueEntries,
         ParallelExecution = ParallelExecution,
         ParallelEnvironments = ParallelEnvironments,
         WakeToRun = WakeToRun,

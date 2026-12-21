@@ -2,7 +2,7 @@
 
 ## Run queue
 
-Click "Start Queue" to run the queued projects in card order. Finished projects leave the queue automatically. You can requeue them the same day. Cancelled and unreached entries remain queued.
+Click "Start Queue" to run the queued projects in card order. Selections persist by default. You can rerun the queue the same day. In Task plans, expand settings to optionally remove projects after all targets succeed. Failed, cancelled and unreached projects remain selected.
 
 - **Open UI** opens the app for setup. Custom scripts show **Launch**. Both use the child session when selected and the main desktop otherwise. Hover over the button to check where the app will open.
 - **Run task** runs the selected task on the chosen desktop, child session or emulator. Multiple targets run in the order shown. Manual runs leave today's queue progress unchanged.

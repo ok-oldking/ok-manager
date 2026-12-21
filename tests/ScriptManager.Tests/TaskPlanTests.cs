@@ -109,6 +109,60 @@ public class TaskPlanTests
         Assert.Equal(new[] { "A", "C", "B" }, launched);
     }
 
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, true, 2)]
+    public async Task OverlappingSlotsRecheckDailySuccessAfterAcquiringProjectLock(
+        bool skipCompleted, bool firstSucceeded, int expectedStarts)
+    {
+        var plan = Timeline();
+        plan.SkipCompleted = skipCompleted;
+        plan.Times = [At("08:00", "AP"), At("08:01", "AP")];
+        var settings = new SchedulingSettings { Groups = [plan] };
+        var completed = new HashSet<string>();
+        var dispatcher = new PlanDispatcher(completed.Contains);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var starts = 0;
+        Task Trigger(int minute)
+        {
+            var batch = GroupSchedulePlanner.FindDue(settings, Day.AddHours(8).AddMinutes(minute))!;
+            var flows = batch.BuildFlows(completed.Contains, _ => true);
+            Assert.Single(flows);
+            batch.MarkFired();
+            return dispatcher.RunAsync(flows, _ => [], async p =>
+            {
+                if (++starts != 1) return;
+                await release.Task;
+                if (firstSucceeded) completed.Add(p.Id);
+            }, default);
+        }
+
+        var first = Trigger(0);
+        var second = Trigger(1);
+        Assert.False(second.IsCompleted);
+        Assert.Equal(1, starts);
+        release.SetResult();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(expectedStarts, starts);
+    }
+
+    [Fact]
+    public async Task SimultaneousEveryTimePlanStillRunsWhenEarlierSlotSucceedsWhileWaiting()
+    {
+        var daily = Timeline();
+        daily.SkipCompleted = true;
+        var batch = new ScheduledBatch(Day.AddHours(12), [daily, Timeline()]);
+        var flows = batch.BuildFlows(_ => false, _ => true);
+        var launched = new List<string>();
+        await new PlanDispatcher(_ => true).RunAsync(flows, _ => [], p =>
+        {
+            launched.Add(p.Id);
+            return Task.CompletedTask;
+        }, default);
+        Assert.Equal(new[] { "MAA", "ALAS" }, launched);
+    }
+
     [Fact]
     public async Task StopDoesNotStartNextStep()
     {

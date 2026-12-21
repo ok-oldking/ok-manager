@@ -107,6 +107,23 @@ public class GroupScheduleTests
     }
 
     [Fact]
+    public async Task SuccessfulQueueRemovalIsOptInAndSurvivesReload()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new StateStoreService(new AppPaths(dir.FullName));
+            var state = new AppState();
+            Assert.False(state.Scheduling.RemoveSuccessfulQueueEntries);
+            state.Scheduling.RemoveSuccessfulQueueEntries = true;
+            await store.SaveAsync(state);
+            var vm = new SchedulingViewModel(store, store.Load(), new PowerCountdownViewModel());
+            Assert.True(vm.RemoveSuccessfulQueueEntries);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public async Task EditorPersistsIndependentTimesAndMembers()
     {
         var dir = Directory.CreateTempSubdirectory();

@@ -1475,7 +1475,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             async Task RunPlansAsync()
             {
-                var dispatcher = new PlanDispatcher();
+                var dispatcher = new PlanDispatcher(id =>
+                    _activeSuccesses.TryGetValue(id, out var succeeded) &&
+                    succeeded == DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour));
                 var active = new List<Task>();
                 using var prepare = new SemaphoreSlim(1, 1);
 
@@ -1488,7 +1490,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         foreach (var item in items)
                         {
                             scheduledIds!.Add(item.Id);
-                            if (!item.IsRunning) SetQueueStatus(item, QueueItemStatus.Pending);
+                            if (!item.IsRunning && item.QueueStatus != QueueItemStatus.Succeeded) SetQueueStatus(item, QueueItemStatus.Pending);
                         }
                         await prepare.WaitAsync(ct);
                         try
@@ -2401,8 +2403,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex) { _logHub.LogError("system", ex.Message, Loc.Get("Sched_Title")); }
         finally
         {
-            QueueVm.ScheduledRunLabel = null;
-            _activeSuccesses.Clear();
+            // History saving may have yielded to the next plan. Never clear its live results.
+            if (!QueueVm.IsQueueRunning)
+            {
+                QueueVm.ScheduledRunLabel = null;
+                _activeSuccesses.Clear();
+            }
         }
     }
 

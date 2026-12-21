@@ -329,11 +329,12 @@ public partial class ScriptsViewModel : ViewModelBase
 
     private bool _clearingQueue;
 
-    /// <summary>Only consume entries we actually attempted. Stopped or unreached work stays queued.</summary>
+    /// <summary>Keep selections by default. Only remove projects whose targets all succeeded.</summary>
     public async Task ClearFinishedQueueEntriesAsync(IEnumerable<RunHistoryItem> items)
     {
+        if (!_appState.Scheduling.RemoveSuccessfulQueueEntries) return;
         var finished = items.GroupBy(x => x.ScriptId, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.All(x => x.Status != RunHistoryItemStatus.Cancelled))
+            .Where(g => g.All(x => x.Status == RunHistoryItemStatus.Succeeded))
             .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var entries = Scripts.Where(x => x.IsInQueue && finished.Contains(x.Id)).ToList();
         if (entries.Count == 0) return;

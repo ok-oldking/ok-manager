@@ -198,6 +198,16 @@ public partial class SchedulingViewModel : ViewModelBase
     };
 
     [ObservableProperty]
+    private bool _removeSuccessfulQueueEntries;
+
+    async partial void OnRemoveSuccessfulQueueEntriesChanged(bool value)
+    {
+        if (_isLoading) return;
+        _appState.Scheduling.RemoveSuccessfulQueueEntries = value;
+        await SaveSettingsAsync();
+    }
+
+    [ObservableProperty]
     private bool _parallelExecution;
 
     private QueueEnvironment _parallelEnvironments = QueueEnvironment.All;
@@ -372,6 +382,7 @@ public partial class SchedulingViewModel : ViewModelBase
             var mode = _appState.QueueStartMode;
             SelectedAutoRunOption = AutoRunOptions.FirstOrDefault(o => o.Mode == mode) ?? AutoRunOptions[0];
             WakeToRun = s.WakeToRun;
+            RemoveSuccessfulQueueEntries = s.RemoveSuccessfulQueueEntries;
             ParallelExecution = s.ActiveParallelEnvironments != QueueEnvironment.None;
             UpdateParallelEnvironments(SchedulingSettings.IsValidSelection(s.ParallelEnvironments)
                 ? s.ParallelEnvironments : QueueEnvironment.All);

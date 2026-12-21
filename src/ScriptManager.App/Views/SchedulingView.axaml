@@ -315,6 +315,8 @@
                                       AutomationProperties.Name="{Binding [Sched_Parallel], Source={x:Static loc:Loc.Instance}}"
                                       IsChecked="{Binding ParallelExecution}" />
                     </Grid>
+                    <CheckBox Content="{Binding [Sched_RemoveSuccessful], Source={x:Static loc:Loc.Instance}}"
+                              IsChecked="{Binding RemoveSuccessfulQueueEntries, Mode=TwoWay}" />
                     <StackPanel Spacing="6" IsVisible="{Binding ParallelExecution}">
                         <WrapPanel>
                             <CheckBox Margin="0,0,20,0" Content="{Binding [Common_MainDesktop], Source={x:Static loc:Loc.Instance}}"

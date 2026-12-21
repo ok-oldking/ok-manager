@@ -263,10 +263,42 @@ public sealed class ProjectBarTests : IDisposable
         Assert.False(item.IsInQueue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedProjectCanBeRetriedWithoutReselectingIt(bool removeSuccessful)
+    {
+        var state = new AppState();
+        Assert.False(state.Scheduling.RemoveSuccessfulQueueEntries);
+        state.Scheduling.RemoveSuccessfulQueueEntries = removeSuccessful;
+        var list = CreateList(state);
+        var item = new ScriptItemViewModel(_manifest, new InstalledScriptState { QueueTask = "" }, _paths);
+        list.Scripts.Add(item);
+        var attempts = 0;
+        list.Queue.RunQueueHandler = async () =>
+        {
+            Assert.True(item.IsInQueue);
+            var success = ++attempts == 2;
+            item.QueueStatus = success ? QueueItemStatus.Succeeded : QueueItemStatus.Failed;
+            var ok = new RunHistoryItem { ScriptId = item.Id, Status = RunHistoryItemStatus.Succeeded };
+            var failed = new RunHistoryItem { ScriptId = item.Id, Status = RunHistoryItemStatus.Failed };
+            await list.ClearFinishedQueueEntriesAsync(success ? [ok] : [ok, failed]);
+        };
+        await list.Queue.StartQueueCommand.ExecuteAsync(null);
+        Assert.True(item.IsInQueue);
+        Assert.True(list.Queue.CanStartQueue);
+        await list.Queue.StartQueueCommand.ExecuteAsync(null);
+        Assert.Equal(2, attempts);
+        Assert.Equal(!removeSuccessful, item.IsInQueue);
+        Assert.Equal(!removeSuccessful, list.Queue.CanStartQueue);
+    }
+
     [Fact]
     public async Task FinishedEntriesLeaveQueueAndCanRejoinOnSameDay()
     {
-        var list = CreateList(new AppState());
+        var state = new AppState();
+        state.Scheduling.RemoveSuccessfulQueueEntries = true;
+        var list = CreateList(state);
         var item = new ScriptItemViewModel(_manifest, new InstalledScriptState { QueueTask = "" }, _paths);
         list.Scripts.Add(item);
         var result = new RunHistoryItem { ScriptId = item.Id, Status = RunHistoryItemStatus.Cancelled };
