@@ -113,6 +113,8 @@ internal static partial class Translations
         ["Scripts_GetCdkLink"] = "還沒有 CDK？前往 Mirror醬 取得",
         ["Scripts_QueueDefaultInstance"] = "預設實例",
         ["Scripts_NoResize"] = "不調整解析度",
+        ["Scripts_SelectEmulator"] = "選擇模擬器",
+        ["Scripts_SelectEmulatorFor"] = "請為 {0} 選擇模擬器執行個體。點選專案卡片上的「選擇模擬器」即可設定。",
         ["Scripts_TargetSelect"] = "選擇執行目標",
         ["Baah_Emulator"] = "模擬器執行個體（單選）",
         ["Baah_SavedConnection"] = "使用 BAAH 設定（含 Steam）",
@@ -585,6 +587,10 @@ internal static partial class Translations
         ["Settings_ThemeSystem"] = "跟隨系統",
         ["Settings_ThemeDark"] = "深色",
         ["Settings_ThemeLight"] = "淺色",
+        ["Settings_Proxy"] = "更新代理",
+        ["Settings_ProxyHint"] = "用於管家和專案的更新檢查與下載。輸入 HTTP 或 HTTPS 代理位址，儲存後生效。關閉後沿用系統設定。",
+        ["Settings_ProxyInvalid"] = "請輸入有效的代理位址，如 127.0.0.1:7897。",
+        ["Settings_ProxySaved"] = "更新代理設定已儲存。",
         ["Settings_CdkTitle"] = "Mirror醬 CDK",
         ["Settings_CdkDesc"] = "透過 Mirror醬 下載與更新專案時使用。同一個 CDK 適用於所有專案，僅儲存在本機。",
         ["Settings_CurrentVersion"] = "目前版本 v{0}",

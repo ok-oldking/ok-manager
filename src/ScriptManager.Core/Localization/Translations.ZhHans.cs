@@ -113,6 +113,8 @@ internal static partial class Translations
         ["Scripts_GetCdkLink"] = "还没有 CDK？前往 Mirror酱 获取",
         ["Scripts_QueueDefaultInstance"] = "默认实例",
         ["Scripts_NoResize"] = "不调整分辨率",
+        ["Scripts_SelectEmulator"] = "选择模拟器",
+        ["Scripts_SelectEmulatorFor"] = "请为 {0} 选择模拟器实例。点击项目卡片上的「选择模拟器」即可设置。",
         ["Scripts_TargetSelect"] = "选择运行目标",
         ["Baah_Emulator"] = "模拟器实例（单选）",
         ["Baah_SavedConnection"] = "使用 BAAH 设置（含 Steam）",
@@ -585,6 +587,10 @@ internal static partial class Translations
         ["Settings_ThemeSystem"] = "跟随系统",
         ["Settings_ThemeDark"] = "深色",
         ["Settings_ThemeLight"] = "浅色",
+        ["Settings_Proxy"] = "更新代理",
+        ["Settings_ProxyHint"] = "用于管家和项目的更新检查与下载。输入 HTTP 或 HTTPS 代理地址，保存后生效。关闭后沿用系统设置。",
+        ["Settings_ProxyInvalid"] = "请输入有效的代理地址，如 127.0.0.1:7897。",
+        ["Settings_ProxySaved"] = "更新代理设置已保存。",
         ["Settings_CdkTitle"] = "Mirror酱 CDK",
         ["Settings_CdkDesc"] = "通过 Mirror酱 下载与更新项目时使用。同一个 CDK 适用于所有项目，仅保存在本机。",
         ["Settings_CurrentVersion"] = "当前版本 v{0}",
