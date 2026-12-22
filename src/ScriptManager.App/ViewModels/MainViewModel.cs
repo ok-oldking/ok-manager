@@ -485,10 +485,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ShowConfirmHandler?.Invoke(title, message, text) ?? Task.FromResult(false);
         ReportsVm.PreserveDailyProgress = async () =>
         {
-            var day = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
-            var history = await Task.Run(() => _runHistoryStore.Load());
+            var snapshotAt = DateTimeOffset.Now;
+            var day = DailyResetSchedule.GetLogicalDate(snapshotAt, AppState.DailyResetHour);
+            var history = await Task.Run(_runHistoryStore.ReadCleanupHistory);
             var queued = DailyResetSchedule.GetQueueProgress(history, day, AppState);
-            AppState.ClearedProgressDay = day;
+            AppState.ClearedProgressAt = snapshotAt;
             AppState.ClearedQueueTasks = queued.Values
                 .Where(item => item.Status == RunHistoryItemStatus.Succeeded)
                 .Select(item => new CompletedQueueTask(item.ScriptId, item.TaskName, item.March7thAccountKey))

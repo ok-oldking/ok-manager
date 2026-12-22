@@ -52,6 +52,12 @@ public sealed partial class RunHistoryStoreService
         }
     }
 
+    // Never turn a transient read error into an empty progress snapshot before deleting history.
+    public List<RunHistoryEntry> ReadCleanupHistory() => File.Exists(HistoryFilePath)
+        ? JsonSerializer.Deserialize<List<RunHistoryEntry>>(File.ReadAllText(HistoryFilePath), JsonOptions)
+            ?? throw new JsonException()
+        : [];
+
     public async Task<(int Entries, int Folders, int Failed)> CleanAsync(ReportRange range, DateTimeOffset now)
     {
         var cutoff = range switch
@@ -74,11 +80,8 @@ public sealed partial class RunHistoryStoreService
                     throw new IOException(path);
 
             // Fail closed on malformed history. Only delete folders discovered under the reports root.
-            var entries = File.Exists(HistoryFilePath)
-                ? JsonSerializer.Deserialize<List<RunHistoryEntry>>(File.ReadAllText(HistoryFilePath), JsonOptions)
-                    ?? throw new JsonException()
-                : [];
-            var keep = entries.Where(e => e.StartedAt >= cutoff).ToList();
+            var entries = ReadCleanupHistory();
+            var keep = entries.Where(e => range != ReportRange.All && IsRecent(e, cutoff)).ToList();
             var protectedPaths = keep.SelectMany(e => e.Items).Select(i => i.ReportPath)
                 .Where(p => !string.IsNullOrEmpty(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var failedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -101,7 +104,7 @@ public sealed partial class RunHistoryStoreService
                     failedPaths.Add(report);
                 }
             }
-            keep.AddRange(entries.Where(e => e.StartedAt < cutoff &&
+            keep.AddRange(entries.Where(e => (range == ReportRange.All || !IsRecent(e, cutoff)) &&
                 e.Items.Any(i => i.ReportPath is { } p && failedPaths.Contains(p))));
             if (keep.Count != entries.Count) WriteStoredEntries(keep);
             return (entries.Count - keep.Count, deleted, failedPaths.Count);

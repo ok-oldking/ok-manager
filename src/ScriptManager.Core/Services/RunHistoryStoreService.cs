@@ -44,7 +44,7 @@ public sealed partial class RunHistoryStoreService
         var cutoff = current - (maxAge ?? TimeSpan.FromDays(RetentionDays));
 
         var entries = ReadStoredEntries()
-            .Where(e => e.StartedAt >= cutoff)
+            .Where(e => IsRecent(e, cutoff))
             .ToList();
 
         var knownReportPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,7 +79,7 @@ public sealed partial class RunHistoryStoreService
         try
         {
             var entries = ReadStoredEntries()
-                .Where(e => e.StartedAt >= cutoff)
+                .Where(e => IsRecent(e, cutoff))
                 .ToList();
 
             entries.RemoveAll(e => string.Equals(e.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
@@ -109,7 +109,7 @@ public sealed partial class RunHistoryStoreService
         try
         {
             var entries = ReadStoredEntries();
-            var kept = entries.Where(e => e.StartedAt >= cutoff).OrderByDescending(e => e.StartedAt).ToList();
+            var kept = entries.Where(e => IsRecent(e, cutoff)).OrderByDescending(e => e.StartedAt).ToList();
             if (kept.Count != entries.Count)
             {
                 WriteStoredEntries(kept);
@@ -163,6 +163,10 @@ public sealed partial class RunHistoryStoreService
         if (totalIssues > 0) parts.Add($"发现 {totalIssues} 个问题");
         return (outcome, string.Join(" · ", parts));
     }
+
+    // Keep a queue together when its projects straddle the retention boundary.
+    private static bool IsRecent(RunHistoryEntry entry, DateTimeOffset cutoff) =>
+        entry.StartedAt >= cutoff || entry.Items.Any(item => item.StartedAt >= cutoff);
 
     private List<RunHistoryEntry> ReadStoredEntries()
     {

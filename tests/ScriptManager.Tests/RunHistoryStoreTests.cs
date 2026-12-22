@@ -19,11 +19,54 @@ public sealed class RunHistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task CleanupKeepsQueueWithProjectStartingAtCutoff()
+    {
+        var now = DateTimeOffset.Now;
+        var start = now.AddDays(-3);
+        var dir = RunMonitor.NewReportDirectory(_paths, "test", start);
+        Directory.CreateDirectory(dir);
+        var report = Path.Combine(dir, "report.html");
+        File.WriteAllText(report, "ok");
+        await _store.AddAsync(new RunHistoryEntry
+        {
+            IsQueueRun = true, StartedAt = start.AddHours(-1),
+            Items = [new() { ScriptId = "test", StartedAt = start, ReportPath = report }]
+        }, now);
+        Assert.Equal((0, 0, 0), await _store.CleanAsync(ReportRange.ThreeDays, now));
+        Assert.True(Assert.Single(_store.Load(now)).IsQueueRun);
+        Assert.True(File.Exists(report));
+    }
+
+    [Fact]
+    public async Task PartialCleanupCannotRestoreAnOlderQueueResult()
+    {
+        var now = new DateTimeOffset(DateTime.Today.AddHours(12));
+        var day = DailyResetSchedule.GetLogicalDate(now);
+        var dir = RunMonitor.NewReportDirectory(_paths, "test", now);
+        Directory.CreateDirectory(dir);
+        var report = Path.Combine(dir, "report.html");
+        using var locked = File.Create(report);
+        foreach (var status in new[] { RunHistoryItemStatus.Failed, RunHistoryItemStatus.Succeeded })
+        {
+            await _store.AddAsync(new RunHistoryEntry
+            {
+                IsQueueRun = true, StartedAt = now, EndedAt = now,
+                Items = [new() { ScriptId = "test", StartedAt = now, EndedAt = now, Status = status,
+                    ReportPath = status == RunHistoryItemStatus.Failed ? report : null }]
+            }, now);
+            now = now.AddSeconds(1);
+        }
+        var state = new AppState { ClearedProgressAt = now, ClearedQueueTasks = [new("test", null, null)] };
+        Assert.Equal((1, 0, 1), await _store.CleanAsync(ReportRange.All, now));
+        Assert.Equal(RunHistoryItemStatus.Succeeded, DailyResetSchedule.GetQueueProgress(_store.Load(now), day, state)["test"].Status);
+    }
+
+    [Fact]
     public void ClearedQueueProgressPreservesTaskAndAccountOnlyForTodayUntilNextRun()
     {
         var now = DateTimeOffset.Now;
         var day = DailyResetSchedule.GetLogicalDate(now);
-        var state = new AppState { ClearedProgressDay = day, ClearedQueueTasks = [new("demo", "daily", "account")] };
+        var state = new AppState { ClearedProgressAt = now, ClearedQueueTasks = [new("demo", "daily", "account")] };
         var task = DailyResetSchedule.GetQueueProgress([], day, state)["demo"];
         Assert.Equal(("daily", "account", RunHistoryItemStatus.Succeeded),
             (task.TaskName, task.March7thAccountKey, task.Status));

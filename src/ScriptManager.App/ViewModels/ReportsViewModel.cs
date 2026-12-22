@@ -142,6 +142,7 @@ public sealed partial class ReportsViewModel : ViewModelBase
     private readonly AppPaths _paths;
     private readonly RunHistoryStoreService _store;
     private readonly Func<int> _resetHourProvider;
+    private int _refreshVersion;
     private List<RunHistoryEntry> _cachedEntries = new();
 
     public ReportsViewModel(AppPaths paths, RunHistoryStoreService store, Func<int> resetHourProvider)
@@ -206,9 +207,12 @@ public sealed partial class ReportsViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshAsync()
     {
+        var version = Interlocked.Increment(ref _refreshVersion);
         var entries = await Task.Run(() => _store.Load()).ConfigureAwait(false);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            // An earlier refresh must not restore deleted runs or overwrite a newly saved run.
+            if (version != Volatile.Read(ref _refreshVersion)) return;
             _cachedEntries = entries.ToList();
             RebuildGroups();
             StatusMessage = string.Empty;
@@ -220,6 +224,7 @@ public sealed partial class ReportsViewModel : ViewModelBase
     {
         void Apply()
         {
+            Interlocked.Increment(ref _refreshVersion);
             _cachedEntries.RemoveAll(e => string.Equals(e.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
             _cachedEntries.Insert(0, entry);
             RebuildGroups();

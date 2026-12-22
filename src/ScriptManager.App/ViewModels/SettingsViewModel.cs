@@ -211,6 +211,7 @@ public partial class SettingsViewModel : ViewModelBase
         _isRefreshingLocale = true;
         try
         {
+            ExtendReportRetention = _appState.ExtendReportRetention;
             RunReportEnabled = _appState.RunReportEnabled;
             SelectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(_appState.DailyResetHour));
             SelectedGameGpu = FindGameGpu(GameGpuOptions, _appState.GameGpuPreference);
@@ -345,6 +346,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     async partial void OnExtendReportRetentionChanged(bool value)
     {
+        if (_isRefreshingLocale || _appState.ExtendReportRetention == value) return;
         _appState.ExtendReportRetention = value;
         await _stateStore.SaveAsync(_appState);
     }

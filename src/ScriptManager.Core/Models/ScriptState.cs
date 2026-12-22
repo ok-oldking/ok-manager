@@ -155,7 +155,7 @@ public sealed class AppState : IJsonOnDeserialized
     public bool ExtendReportRetention { get; set; }
     [JsonIgnore] public int ReportRetentionDays => ExtendReportRetention ? 90 : 7;
 
-    public DateOnly? ClearedProgressDay { get; set; }
+    public DateTimeOffset? ClearedProgressAt { get; set; }
     public List<CompletedQueueTask> ClearedQueueTasks { get; set; } = [];
 
 
@@ -240,7 +240,7 @@ public sealed class AppState : IJsonOnDeserialized
         CloseWindowAction = source.CloseWindowAction;
         RunReportEnabled = source.RunReportEnabled;
         ExtendReportRetention = source.ExtendReportRetention;
-        ClearedProgressDay = source.ClearedProgressDay;
+        ClearedProgressAt = source.ClearedProgressAt;
         ClearedQueueTasks = [.. source.ClearedQueueTasks];
         RunReportIntervalSeconds = source.RunReportIntervalSeconds;
         RunReportStuckMinutes = source.RunReportStuckMinutes;

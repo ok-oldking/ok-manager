@@ -84,8 +84,12 @@ public static class DailyResetSchedule
     public static Dictionary<string, RunHistoryItem> GetQueueProgress(
         IEnumerable<RunHistoryEntry> entries, DateOnly day, AppState state)
     {
-        var latest = GetLatestItemPerScriptForDay(entries.Where(e => e.IsQueueRun), day, state.DailyResetHour);
-        if (state.ClearedProgressDay == day)
+        var cleared = state.ClearedProgressAt;
+        var hasSnapshot = cleared.HasValue && GetLogicalDate(cleared.Value, state.DailyResetHour) == day;
+        // A locked report may keep an older entry in history. Only newer runs override the snapshot.
+        var latest = GetLatestItemPerScriptForDay(entries.Where(e => e.IsQueueRun &&
+            (!hasSnapshot || e.StartedAt >= cleared)), day, state.DailyResetHour);
+        if (hasSnapshot)
         {
             foreach (var task in state.ClearedQueueTasks)
             {
