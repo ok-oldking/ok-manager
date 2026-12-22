@@ -115,7 +115,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         PowerCountdownVm = new PowerCountdownViewModel();
         QueueVm = new QueueViewModel(PowerCountdownVm);
         ScriptsVm = new ScriptsViewModel(Paths, ManifestService, StateStore, AppState, QueueVm, _childSystemSupport.IsSupported);
-        _runHistoryStore = new RunHistoryStoreService(Paths);
+        _runHistoryStore = new RunHistoryStoreService(Paths, () => AppState.ReportRetentionDays);
         ReportsVm = new ReportsViewModel(Paths, _runHistoryStore, () => AppState.DailyResetHour);
         LogsVm = new LogsViewModel(Paths, _logHub, msg => StatusBarText = msg, (title, msg) =>
             ShowAlertHandler is not null ? ShowAlertHandler(title, msg) : Task.CompletedTask);
@@ -303,7 +303,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var paths = Paths;
         _ = Task.Run(() =>
         {
-            RunMonitor.DeleteExpiredReports(paths);
+            RunMonitor.DeleteExpiredReports(paths, maxAge: TimeSpan.FromDays(_runHistoryStore.RetentionDays));
             _runHistoryStore.PruneExpired();
         }); // also after each run
         _ = SyncWindowsStartupInBackgroundAsync();
@@ -493,14 +493,41 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _lastLogicalDate = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
             ReportsVm.Regroup();
         };
+        ReportsVm.CleanupCompleted = async () =>
+        {
+            var changed = false;
+            foreach (var item in ScriptsVm.Scripts)
+            {
+                if (item.LastReportPath is not { } path || File.Exists(path)) continue;
+                item.LastReportPath = null;
+                if (AppState.Scripts.TryGetValue(item.Id, out var state)) state.LastReportPath = null;
+                changed = true;
+            }
+            if (changed) await StateStore.SaveAsync(AppState);
+        };
+        ReportsVm.IsRunning = () => HasRunningTasks || QueueVm.IsSingleRunActive;
+        ReportsVm.ConfirmCleanup = (title, message, text) =>
+            ShowConfirmHandler?.Invoke(title, message, text) ?? Task.FromResult(false);
+        ReportsVm.PreserveDailyProgress = async () =>
+        {
+            var snapshotAt = DateTimeOffset.Now;
+            var day = DailyResetSchedule.GetLogicalDate(snapshotAt, AppState.DailyResetHour);
+            var history = await Task.Run(_runHistoryStore.ReadCleanupHistory);
+            var queued = DailyResetSchedule.GetQueueProgress(history, day, AppState);
+            AppState.ClearedProgressAt = snapshotAt;
+            AppState.ClearedQueueTasks = queued.Values
+                .Where(item => item.Status == RunHistoryItemStatus.Succeeded)
+                .Select(item => new CompletedQueueTask(item.ScriptId, item.TaskName, item.March7thAccountKey))
+                .ToList();
+            await StateStore.SaveAsync(AppState);
+        };
         ReportsVm.HistoryUpdated += entries =>
         {
             _history = entries;
             if (QueueVm.IsQueueRunning) return;
             var today = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
             var latestToday = DailyResetSchedule.GetLatestItemPerScriptForDay(entries, today, AppState.DailyResetHour);
-            var latestQueued = DailyResetSchedule.GetLatestItemPerScriptForDay(
-                entries.Where(e => e.IsQueueRun), today, AppState.DailyResetHour);
+            var latestQueued = DailyResetSchedule.GetQueueProgress(entries, today, AppState);
             ScriptsVm.ApplyDailyRunStatus(latestToday, latestQueued);
         };
 
@@ -900,6 +927,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task StartScriptAsync(ScriptItemViewModel item)
     {
+        using var run = await _runHistoryStore.EnterRunAsync();
+        if (_disposed) return;
         if (!item.CanStart || item.IsSingleRun) return;
 
         var mode = item.OpenUiSessionMode;
@@ -958,11 +987,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 : Loc.Format("Main_ExitedWithCode", result.ExitCode);
         StatusBarText = $"{item.Name}: {item.StatusMessage}";
 
-        var itemStatus = result.WasCancelled
-            ? RunHistoryItemStatus.Cancelled
-            : result.ExitCode == 0 && result.ErrorMessage is null
-                ? RunHistoryItemStatus.Succeeded
-                : RunHistoryItemStatus.Failed;
+        var itemStatus = result.GetHistoryStatus();
         var historyItem = new RunHistoryItem
         {
             ScriptId = item.Id,
@@ -999,6 +1024,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task RunQueueAsync(bool isAutomatic, ScriptItemViewModel? only = null,
         IReadOnlyList<PlanFlow>? flows = null, DateTime? scheduledSlot = null)
     {
+        using var run = await _runHistoryStore.EnterRunAsync();
+        if (_disposed) return;
         if (QueueVm.IsQueueRunning) return;
         if (QueueVm.IsSingleRunActive)
         {
@@ -1399,11 +1426,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     {
                         _logHub.LogWarning(script.Id, timeoutError, "队列");
                     }
-                    var itemStatus = result.WasCancelled && !wasTimeout
-                        ? RunHistoryItemStatus.Cancelled
-                        : !result.WasCancelled && result.ExitCode == 0 && result.ErrorMessage is null
-                            ? RunHistoryItemStatus.Succeeded
-                            : RunHistoryItemStatus.Failed;
+                    var itemStatus = result.GetHistoryStatus(wasTimeout);
                     runItems.Add(new RunHistoryItem
                     {
                         ScriptId = script.Id,
