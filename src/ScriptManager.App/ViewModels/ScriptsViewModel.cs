@@ -333,7 +333,7 @@ public partial class ScriptsViewModel : ViewModelBase
     public async Task ClearFinishedQueueEntriesAsync(IEnumerable<RunHistoryItem> items)
     {
         if (!_appState.Scheduling.RemoveSuccessfulQueueEntries) return;
-        var finished = items.GroupBy(x => x.ScriptId, StringComparer.OrdinalIgnoreCase)
+        var finished = QueueAttempt.Results(items).GroupBy(x => x.ScriptId, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.All(x => x.Status == RunHistoryItemStatus.Succeeded))
             .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var entries = Scripts.Where(x => x.IsInQueue && finished.Contains(x.Id)).ToList();

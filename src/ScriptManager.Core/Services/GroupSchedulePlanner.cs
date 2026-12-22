@@ -79,18 +79,25 @@ public static class GroupSchedulePlanner
         return fired.Date == now.Date && IsFinalSlot(settings, fired);
     }
 
+    public static HashSet<string> SuccessfulProjects(IEnumerable<RunHistoryEntry> history, DateOnly day, AppState state)
+    {
+        var completed = SuccessfulProjects(history, day, state.DailyResetHour);
+        if (state.ClearedProgressAt is { } cleared &&
+            DailyResetSchedule.GetLogicalDate(cleared, state.DailyResetHour) == day)
+            completed.UnionWith(state.ClearedSuccessfulProjects);
+        return completed;
+    }
+
     public static HashSet<string> SuccessfulProjects(IEnumerable<RunHistoryEntry> history, DateOnly day, int resetHour)
     {
         var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in history.Where(e => e.IsQueueRun))
+        foreach (var result in QueueAttempt.Results(entry.Items))
         {
-            foreach (var items in entry.Items.GroupBy(i => i.ScriptId, StringComparer.OrdinalIgnoreCase))
-            {
-                var start = items.First().StartedAt;
-                if (DailyResetSchedule.GetLogicalDate(start == default ? entry.StartedAt : start, resetHour) == day &&
-                    items.All(i => i.Status == RunHistoryItemStatus.Succeeded))
-                    completed.Add(items.Key);
-            }
+            var start = result.StartedAt == default ? entry.StartedAt : result.StartedAt;
+            if (result.Status == RunHistoryItemStatus.Succeeded &&
+                DailyResetSchedule.GetLogicalDate(start, resetHour) == day)
+                completed.Add(result.ScriptId);
         }
         return completed;
     }

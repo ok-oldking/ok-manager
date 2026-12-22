@@ -159,6 +159,8 @@ public sealed class AppState : IJsonOnDeserialized
     [JsonIgnore] public int ReportRetentionDays => ExtendReportRetention ? 90 : 7;
 
     public DateTimeOffset? ClearedProgressAt { get; set; }
+    // Daily plans remember any complete success, even if a later attempt failed.
+    public List<string> ClearedSuccessfulProjects { get; set; } = [];
     public List<CompletedQueueTask> ClearedQueueTasks { get; set; } = [];
 
 
@@ -244,6 +246,7 @@ public sealed class AppState : IJsonOnDeserialized
         RunReportEnabled = source.RunReportEnabled;
         ExtendReportRetention = source.ExtendReportRetention;
         ClearedProgressAt = source.ClearedProgressAt;
+        ClearedSuccessfulProjects = [.. source.ClearedSuccessfulProjects];
         ClearedQueueTasks = [.. source.ClearedQueueTasks];
         RunReportIntervalSeconds = source.RunReportIntervalSeconds;
         RunReportStuckMinutes = source.RunReportStuckMinutes;

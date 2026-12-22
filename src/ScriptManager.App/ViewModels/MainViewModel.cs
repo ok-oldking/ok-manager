@@ -59,7 +59,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private KeepAwakeHold? _preRunKeepAwake;
     private bool _isScheduleCheckActive;
     private Action<IReadOnlyList<PlanFlow>, DateTime, string>? _appendPlans;
-    private readonly Dictionary<string, DateOnly> _activeSuccesses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<RunHistoryEntry> _pendingQueueHistory = [];
     private IReadOnlyList<RunHistoryEntry> _history = [];
     private DateTime? _countdownSlot;
     private Task? _initializeTask;
@@ -511,14 +511,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ReportsVm.PreserveDailyProgress = async () =>
         {
             var snapshotAt = DateTimeOffset.Now;
-            var day = DailyResetSchedule.GetLogicalDate(snapshotAt, AppState.DailyResetHour);
             var history = await Task.Run(_runHistoryStore.ReadCleanupHistory);
-            var queued = DailyResetSchedule.GetQueueProgress(history, day, AppState);
-            AppState.ClearedProgressAt = snapshotAt;
-            AppState.ClearedQueueTasks = queued.Values
-                .Where(item => item.Status == RunHistoryItemStatus.Succeeded)
-                .Select(item => new CompletedQueueTask(item.ScriptId, item.TaskName, item.March7thAccountKey))
-                .ToList();
+            DailyResetSchedule.PreserveQueueProgress(history, snapshotAt, AppState);
             await StateStore.SaveAsync(AppState);
         };
         ReportsVm.HistoryUpdated += entries =>
@@ -1102,7 +1096,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var ownedEmulators = new QueueEmulators(_emulatorManager, ct);
         var parallelPhase = flows is not null || parallel != QueueEnvironment.None;
         var queueStartedAt = DateTimeOffset.Now;
-        var runItems = new List<RunHistoryItem>();
+        var liveEntry = new RunHistoryEntry { IsQueueRun = !single, StartedAt = queueStartedAt };
+        var runItems = liveEntry.Items;
+        // Keep the live rows visible until the persisted entry reaches ReportsVm, even
+        // when a later slot starts while this queue is saving its history.
+        if (!single) _pendingQueueHistory.Add(liveEntry);
 
         foreach (var script in initialQueued)
         {
@@ -1288,6 +1286,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                             : MaaInstanceService.AppendInstanceArgument(runManifest.Arguments, instance)
                         : null;
 
+                var attempt = new QueueAttempt(DateTimeOffset.Now, targets.Count);
                 SetQueueStatus(script, QueueItemStatus.Running);
                 ShowParallelProgress();
                 script.RunState = ScriptRunState.Running;
@@ -1427,7 +1426,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         _logHub.LogWarning(script.Id, timeoutError, "队列");
                     }
                     var itemStatus = result.GetHistoryStatus(wasTimeout);
-                    runItems.Add(new RunHistoryItem
+                    runItems.Add(attempt.Record(target, new RunHistoryItem
                     {
                         ScriptId = script.Id,
                         ScriptName = script.Name,
@@ -1443,7 +1442,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                             ? timeoutError
                             : result.ErrorMessage ?? (itemStatus == RunHistoryItemStatus.Failed ? Loc.Format("Main_ExitCodeFmt", result.ExitCode) : null),
                         ReportPath = result.ReportPath
-                    });
+                    }));
 
                     if (result.WasCancelled || wasTimeout)
                     {
@@ -1498,9 +1497,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             async Task RunPlansAsync()
             {
-                var dispatcher = new PlanDispatcher(id =>
-                    _activeSuccesses.TryGetValue(id, out var succeeded) &&
-                    succeeded == DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour));
+                var dispatcher = new PlanDispatcher(id => CompletedProjects(
+                    DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour)).Contains(id));
                 var active = new List<Task>();
                 using var prepare = new SemaphoreSlim(1, 1);
 
@@ -1536,12 +1534,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                                 var item = projects[p.Id];
                                 await RunPreQueueAutoUpdatesAsync([item], ct);
                                 if (ct.IsCancellationRequested) return;
-                                var day = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
-                                try
-                                {
-                                    await RunProjectAsync(item, p.Option);
-                                    if (item.QueueStatus == QueueItemStatus.Succeeded) _activeSuccesses[p.Id] = day;
-                                }
+                                try { await RunProjectAsync(item, p.Option); }
                                 finally { ShowParallelProgress(); }
                             }, ct);
                     }
@@ -1721,6 +1714,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     runItems,
                     awaitNotifications: shouldExitOnSuccess);
             }
+
+            _pendingQueueHistory.Remove(liveEntry);
 
             if (!single && !wasCancelled && runItems.Count > 0)
             {
@@ -2417,7 +2412,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private HashSet<string> CompletedProjects(DateOnly day) =>
-        GroupSchedulePlanner.SuccessfulProjects(_history, day, AppState.DailyResetHour);
+        GroupSchedulePlanner.SuccessfulProjects(_history.Concat(_pendingQueueHistory), day, AppState);
 
     private async Task StartPlansAsync(IReadOnlyList<PlanFlow> flows, DateTime? slot, string label)
     {
@@ -2427,11 +2422,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         finally
         {
             // History saving may have yielded to the next plan. Never clear its live results.
-            if (!QueueVm.IsQueueRunning)
-            {
-                QueueVm.ScheduledRunLabel = null;
-                _activeSuccesses.Clear();
-            }
+            if (!QueueVm.IsQueueRunning) QueueVm.ScheduledRunLabel = null;
         }
     }
 
@@ -2526,7 +2517,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             var dueText = $"{batch.Names} · {batch.Slot:MM-dd HH:mm}";
             var day = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
             var completed = CompletedProjects(day);
-            completed.UnionWith(_activeSuccesses.Where(kv => kv.Value == day).Select(kv => kv.Key));
             var known = ScriptsVm.Scripts.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var flows = batch.BuildFlows(completed.Contains, known.Contains);
             var skippedCompleted = flows.Count == 0 && batch.SelectProjects(_ => false).Overlaps(completed);

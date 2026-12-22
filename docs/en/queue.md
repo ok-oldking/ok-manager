@@ -48,6 +48,8 @@ Switch on each new time after configuring it. Missed times are skipped, includin
 
 Choose to run every time or skip projects that already succeeded on all targets in a queue since the daily reset. Manual starts ignore the daily limit. Existing groups migrate to sequences.
 
+All targets must succeed in the same attempt. For example, if one of two emulators fails at 08:00 and both succeed on retry at 12:00, the 18:00 slot skips the project. Partial successes from different attempts do not add up. The attempt start time determines the day. Restarting the manager or clearing reports preserves daily completion.
+
 Expand the settings below the plans for Windows startup, wake timers and power actions. Windows wake timers can wake a sleeping or hibernating computer. Scheduled power actions wait for the last active time of the day and all running tasks to finish.
 
 ### Parallel execution
