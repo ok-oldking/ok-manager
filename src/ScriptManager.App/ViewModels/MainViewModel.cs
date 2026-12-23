@@ -1554,7 +1554,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
 
                 // Keep the queue and its cancellation token alive until all overlapping slots finish.
-                _appendPlans = (incoming, slot, label) =>
+                // Manual plans keep their own queue and power policy.
+                _appendPlans = scheduledSlot is null ? null : (incoming, slot, label) =>
                 {
                     scheduledSlot = slot;
                     QueueVm.ScheduledRunLabel = label;
@@ -1704,8 +1705,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _queueCts = null;
 
             var scheduling = AppState.Scheduling;
-            var finalRun = scheduledSlot.HasValue ? GroupSchedulePlanner.AllowPower(scheduling, scheduledSlot, DateTime.Now)
-                : AppState.QueueStartMode != QueueAutoRunMode.Scheduled || GroupSchedulePlanner.AllowPower(scheduling, null, DateTime.Now);
+            var finalRun = GroupSchedulePlanner.AllowPower(AppState, scheduledSlot, DateTime.Now);
             var powerAction = scheduling.PowerAction;
             var powerActionScheduled = finalRun && !single && scheduling.ShouldStartPowerCountdown(isAutomatic, wasCancelled, runItems.Count);
             var shouldExitOnSuccess = finalRun && !single && scheduling.ShouldExitAppAfterQueue(
@@ -1737,12 +1737,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             // A later run may have started and even finished while we were saving history.
             if (powerActionScheduled && !_disposed && generation == _queueGeneration && !HasRunningTasks &&
+                GroupSchedulePlanner.AllowPower(AppState, scheduledSlot, DateTime.Now) &&
                 powerAction == scheduling.PowerAction && scheduling.ShouldStartPowerCountdown(isAutomatic, wasCancelled, runItems.Count))
             {
                 _countdownSlot = scheduledSlot;
                 StartPowerCountdown(powerAction, scheduling.PowerActionCountdownSeconds);
             }
-            else if (shouldExitOnSuccess && !HasRunningTasks)
+            else if (shouldExitOnSuccess && !_disposed && generation == _queueGeneration && !HasRunningTasks &&
+                     GroupSchedulePlanner.AllowPower(AppState, scheduledSlot, DateTime.Now))
             {
                 _logHub.LogInfo("system", Loc.Get("Sched_ExitOnSuccessLog"), Loc.Get("Common_System"));
                 await SchedulingVm.SaveNowAsync();
@@ -1773,8 +1775,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var generation = _queueGeneration;
         bool CanExecute() => !_disposed && generation == _queueGeneration && !HasRunningTasks &&
             !QueueVm.IsSingleRunActive && AppState.Scheduling.PowerAction == action &&
-            (AppState.QueueStartMode != QueueAutoRunMode.Scheduled ||
-                GroupSchedulePlanner.AllowPower(AppState.Scheduling, _countdownSlot, DateTime.Now));
+            GroupSchedulePlanner.AllowPower(AppState, _countdownSlot, DateTime.Now);
 
         if (!CanExecute())
         {

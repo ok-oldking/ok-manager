@@ -71,12 +71,16 @@ public static class GroupSchedulePlanner
     public static bool IsFinalSlot(SchedulingSettings settings, DateTime slot) =>
         !settings.ActiveTimes().Any(t => ScheduledRunPlanner.Occurrences(t, slot, slot.Date.AddDays(1).AddTicks(-1)).Any());
 
-    public static bool AllowPower(SchedulingSettings settings, DateTime? slot, DateTime now)
+    public static bool AllowPower(AppState state, DateTime? slot, DateTime now)
     {
+        if (state.QueueStartMode != QueueAutoRunMode.Scheduled) return slot is null;
+        var settings = state.Scheduling;
         var times = settings.ActiveTimes().ToList();
         if (slot is not { } fired)
             return !times.Any(t => t.Days.Contains(now.DayOfWeek) && t.TryGetTimeOfDay() is not null);
-        return fired.Date == now.Date && IsFinalSlot(settings, fired);
+        // The triggering time may have been disabled or moved while a project was running.
+        return fired.Date == now.Date && times.Any(t => t.Days.Contains(fired.DayOfWeek) &&
+            t.ActiveTimeOfDay == fired.TimeOfDay) && IsFinalSlot(settings, fired);
     }
 
     public static HashSet<string> SuccessfulProjects(IEnumerable<RunHistoryEntry> history, DateOnly day, AppState state)

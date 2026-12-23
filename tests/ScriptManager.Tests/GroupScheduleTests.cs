@@ -100,11 +100,17 @@ public class GroupScheduleTests
         settings.Groups.Add(new() { Times = [At(22)] });
         settings.Groups[0].Times.Add(At(12));
         Assert.Equal(3, ScheduledRunPlanner.BuildWakeTriggers(settings.ActiveTimes(), 2).Count);
-        Assert.False(GroupSchedulePlanner.AllowPower(settings, null, Day));
-        Assert.False(GroupSchedulePlanner.AllowPower(settings, Day.AddHours(8), Day.AddHours(19)));
-        Assert.True(GroupSchedulePlanner.AllowPower(settings, Day.AddHours(18), Day.AddHours(19)));
-        Assert.False(GroupSchedulePlanner.AllowPower(settings, Day.AddHours(18), Day.AddDays(1)));
-        Assert.True(GroupSchedulePlanner.AllowPower(new(), null, Day));
+        foreach (var group in settings.Groups) group.Upgrade();
+        var state = new AppState { Scheduling = settings, QueueAutoRunMode = QueueAutoRunMode.Scheduled };
+        Assert.False(GroupSchedulePlanner.AllowPower(state, null, Day));
+        Assert.False(GroupSchedulePlanner.AllowPower(state, Day.AddHours(8), Day.AddHours(19)));
+        Assert.True(GroupSchedulePlanner.AllowPower(state, Day.AddHours(18), Day.AddHours(19)));
+        Assert.False(GroupSchedulePlanner.AllowPower(state, Day.AddHours(18), Day.AddDays(1)));
+        settings.Groups[1].Times[1].Enabled = false;
+        Assert.False(GroupSchedulePlanner.AllowPower(state, Day.AddHours(18), Day.AddHours(19)));
+        state.QueueAutoRunMode = QueueAutoRunMode.Never;
+        Assert.False(GroupSchedulePlanner.AllowPower(state, Day.AddHours(12), Day.AddHours(13)));
+        Assert.True(GroupSchedulePlanner.AllowPower(state, null, Day));
     }
 
     [Fact]
