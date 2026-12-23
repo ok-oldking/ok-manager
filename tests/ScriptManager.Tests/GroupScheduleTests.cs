@@ -22,6 +22,35 @@ public class GroupScheduleTests
     };
 
     [Fact]
+    public async Task LegacyGroupsKeepAutomaticStartsOnlyUntilExplicitlyDisabled()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(dir.FullName);
+            var store = new StateStoreService(paths);
+            File.WriteAllText(paths.StateFilePath, """
+                {"queueAutoRunMode":"Never","scheduling":{"groups":[
+                  {"name":"Daily","projectIds":["A","B"],"times":[{"time":"08:00"}]},
+                  {"name":"Event","projectIds":["C"],"skipCompleted":false,"times":[{"time":"18:00"}]}
+                ]}}
+                """);
+            var state = store.Load();
+            var vm = new SchedulingViewModel(store, state, new PowerCountdownViewModel());
+            Assert.True(vm.DailyRunEnabled);
+            await store.SaveAsync(state);
+            var loaded = store.Load();
+            Assert.Equal(2, loaded.ActiveSchedule().Count());
+            Assert.Equal(new[] { "A", "B" }, loaded.Scheduling.Groups[0].Steps.SelectMany(s => s.Projects.Keys));
+            Assert.False(loaded.Scheduling.Groups[1].SkipCompleted);
+            loaded.QueueAutoRunMode = QueueAutoRunMode.Never;
+            await store.SaveAsync(loaded);
+            Assert.Empty(store.Load().ActiveSchedule());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void GroupsFireIndependentlyAndSurviveReload()
     {
         var settings = Example();

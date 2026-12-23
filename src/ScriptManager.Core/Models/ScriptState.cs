@@ -117,7 +117,10 @@ public sealed class AppState : IJsonOnDeserialized
     public QueueAutoRunMode QueueAutoRunMode { get; set; } = QueueAutoRunMode.Never;
 
     [JsonIgnore]
-    public QueueAutoRunMode QueueStartMode => Scheduling.Times.Any(t => t.ActiveTimeOfDay.HasValue)
+    public QueueAutoRunMode QueueStartMode =>
+        Scheduling.Times.Any(t => t.ActiveTimeOfDay.HasValue) ||
+        // Before the plan editor, grouped schedules ran independently of the startup mode.
+        Scheduling.Groups.Any(g => g.Mode == PlanMode.Legacy && g.ActiveTimes().Any())
         ? QueueAutoRunMode.Scheduled : QueueAutoRunMode;
 
     public IEnumerable<ScheduledRunTime> ActiveSchedule() =>
