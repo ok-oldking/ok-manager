@@ -216,6 +216,27 @@ public sealed class ProjectBarTests : IDisposable
     }
 
     [Fact]
+    public void PartialScanOrDeviceChangedWhileWaitingCannotCompleteAQueueAttempt()
+    {
+        _manifest.SupportsEmulator = true;
+        var first = new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu", "", "0", "A",
+            EmulatorInstanceStatus.Offline, "127.0.0.1:16384");
+        var second = first with { Index = "1", Name = "B" };
+        var item = new ScriptItemViewModel(_manifest, new InstalledScriptState
+        {
+            SelectedEmulatorInstanceKeys = [first.InstanceKey, second.InstanceKey]
+        }, _paths);
+        var reserved = item.SelectedEmulatorInstanceKeys.ToArray();
+        item.SyncEmulatorInstances([first]);
+        Assert.False(item.HasCompleteEmulatorSelection(item.ResolveExecutionTargets(), null));
+        item.SyncEmulatorInstances([first, second]);
+        Assert.True(item.HasCompleteEmulatorSelection(item.ResolveExecutionTargets(), reserved));
+        item.EmulatorTargetOptions[0].IsSelected = false;
+        Assert.False(item.HasCompleteEmulatorSelection(item.ResolveExecutionTargets(), reserved));
+        Assert.True(item.HasCompleteEmulatorSelection(item.ResolveExecutionTargets(), null));
+    }
+
+    [Fact]
     public void Alas_LegacyDesktopSettingDoesNotAddAnExtraRunOrFallbackWhenMissing()
     {
         _manifest.AppAdapter = ScriptAppAdapter.Alas;

@@ -1183,7 +1183,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     QueueVm.QueueStatusText = Loc.Format("Main_ParallelRunning", string.Join(" · ", names));
             }
 
-            async Task RunProjectAsync(ScriptItemViewModel script, string? option = null)
+            async Task RunProjectAsync(ScriptItemViewModel script, string? option = null,
+                IReadOnlyList<string>? reservedDevices = null)
             {
                 visited.Add(script.Id);
                 var marchTask = script.March7thTaskId is null ? null : option ?? script.March7thTaskId;
@@ -1232,6 +1233,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
 
                 var targets = script.ResolveExecutionTargets();
+                // A rescan can lose a saved target, or the card can change while waiting for locks.
+                // Never count a subset as the full attempt or start an unreserved device.
+                if (!single && !script.HasCompleteEmulatorSelection(targets, reservedDevices))
+                    invalidTask ??= Loc.Get("Plan_TargetsChanged");
                 if (invalidTask is not null || targets.Count == 0)
                 {
                     SetQueueStatus(script, QueueItemStatus.Failed);
@@ -1527,14 +1532,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         }
                         finally { prepare.Release(); }
 
+                        var devices = items.ToDictionary(item => item.Id,
+                            item => item.SelectedEmulatorInstanceKeys.ToArray(), StringComparer.OrdinalIgnoreCase);
                         await dispatcher.RunAsync(batch,
-                            p => projects[p.Id].SelectedEmulatorInstanceKeys,
+                            p => devices[p.Id],
                             async p =>
                             {
                                 var item = projects[p.Id];
                                 await RunPreQueueAutoUpdatesAsync([item], ct);
                                 if (ct.IsCancellationRequested) return;
-                                try { await RunProjectAsync(item, p.Option); }
+                                try { await RunProjectAsync(item, p.Option, devices[p.Id]); }
                                 finally { ShowParallelProgress(); }
                             }, ct);
                     }

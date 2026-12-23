@@ -807,6 +807,7 @@ internal static partial class Translations
         ["Plan_SequenceHint"] = "Tasks in a step run together. The next step waits for all to finish. Shared emulators run in order. Use ↑ ↓ to reorder.",
         ["Plan_Off"] = "Select “Run task plans” above to enable scheduled starts.",
         ["Plan_NoActive"] = "Enable a plan, choose tasks and switch on a start time.",
+        ["Plan_TargetsChanged"] = "Selected emulators have changed or are unavailable. Check the project targets and retry.",
         ["Plan_Busy"] = "Wait for running tasks to finish before starting a plan manually.",
         ["Plan_Shared"] = "Shared emulator · serial",
         ["Plan_EmptyPicker"] = "Add a project first",

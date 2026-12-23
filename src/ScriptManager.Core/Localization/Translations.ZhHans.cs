@@ -807,6 +807,7 @@ internal static partial class Translations
         ["Plan_SequenceHint"] = "同一步的任务并行，全部结束后进入下一步。同一模拟器实例依次执行。用 ↑ ↓ 调整顺序。",
         ["Plan_Off"] = "自动触发已关闭。将启动方式改为「按任务计划运行」后才会按时执行。",
         ["Plan_NoActive"] = "暂无有效时间点。请启用计划、选择任务并打开对应时间开关。",
+        ["Plan_TargetsChanged"] = "所选模拟器已更改或不可用，请检查项目的运行位置后重试。",
         ["Plan_Busy"] = "当前有任务运行，请结束后再手动启动计划。",
         ["Plan_Shared"] = "共用模拟器 · 依次执行",
         ["Plan_EmptyPicker"] = "请先在项目管理中添加项目",
