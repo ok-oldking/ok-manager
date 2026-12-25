@@ -4,14 +4,16 @@
 
 Click "Start Queue" to run the queued projects in card order. Selections persist by default. You can rerun the queue the same day. In Task plans, expand settings to optionally remove projects after all targets succeed. Failed, cancelled and unreached projects remain selected.
 
-- **Open UI** opens the app for setup. Custom scripts show **Launch**. Both use the child session when selected and the main desktop otherwise. Hover over the button to check where the app will open.
+- **Open script** defaults to the main desktop. The arrow offers a one-time **Open in child session** action without changing the task target. This skips the UU Remote and MuMu prompt. Signing in to a new child session can still interrupt MuMu.
+- Open different projects together and use **Stop** on each card independently. While a single task runs, you can open other scripts. Close all managed script windows before starting a new task, queue or plan. A running queue disables both launch buttons.
+- **Scripts only** keeps tasks, queues and plans disabled even after the last script closes. The setting lasts for the current app session. Scheduled runs due during this time are skipped.
 - **Run task** runs the selected task on the chosen desktop, child session or emulator. Multiple targets run in the order shown. Manual runs leave today's queue progress unchanged.
 - **In queue** controls the manual queue. Task plans keep their own project selections. With the switch off, you can still choose tasks and targets. Changes save automatically.
 - Queued projects always stay at the top of the list; drag cards to reorder them within their group.
 
 ### March 7th Assistant
 
-Use **Open UI** to complete first-run setup. Open the task dropdown on the project card to load the tasks supported by your installed version and connection mode through the [March 7th Assistant CLI](https://github.com/moesnow/March7thAssistant/blob/main/assets/docs/Agent.md). Choose the default full run or an individual task such as Daily Training. Manual and queued runs share your selection.
+Use **Open script** to complete first-run setup. Open the task dropdown on the project card to load the tasks supported by your installed version and connection mode through the [March 7th Assistant CLI](https://github.com/moesnow/March7thAssistant/blob/main/assets/docs/Agent.md). Choose the default full run or an individual task such as Daily Training. Manual and queued runs share your selection.
 
 Choose **Full run** and set **Account** to **Rotate all accounts** for the equivalent of `main --account all`. Manual and queued runs share the account selection.
 
@@ -23,6 +25,18 @@ To rotate or select accounts, choose the local client, add accounts and enable r
 
 If a selected task becomes unavailable, OK-Manager keeps your selection and asks you to choose again. If the list fails to load, check for `m7a.exe` in the installation folder, update March 7th Assistant if needed and reopen the dropdown.
 
+### Startup settings
+
+Expand a project and enable **Start the game before the script**. This applies to tasks, queues and schedules. **Open script** skips game startup.
+
+- For desktop and child sessions, select the executable and optional arguments. If the launcher opens a separate game process, enter the process name that owns the game window. Some launchers require you to click Play.
+- For emulators, enter the package name installed on the selected device.
+- The manager waits up to 120 seconds for a game window or foreground Android app, then waits another 0–300 seconds as configured. A visible window does not guarantee loading has finished. A timeout or lost window skips the script and lets the queue continue.
+
+For MaaNikki, select the official Infinity Nikki launcher (`launcher.exe`) and leave the arguments empty. The manager uses the installed MaaNikki startup module to operate the launcher before starting the main script. This requires the bundled Python runtime and `agent/start_game.py`.
+
+For OK-WW, select `Wuthering Waves.exe` in the game folder. When given the client in the standard Win64 folder, the manager resolves the bootstrap executable in the same installation. If only one resource bundle is installed, the manager uses its quality setting unless you supply your own arguments.
+
 ### Run targets
 
 | Run target | What it means |
@@ -30,6 +44,14 @@ If a selected task becomes unavailable, OK-Manager keeps your selection and asks
 | Main Desktop | Runs on your current desktop, as if you started it yourself; it uses the mouse and screen |
 | Child Session | Runs on a separate desktop on the same PC, so you can keep using yours; see [Child Session](child-session.md) |
 | Emulator | Runs on a MuMu Player or LDPlayer instance; MAA can run on several ticked instances in turn; see [Android emulators](#android-emulators) |
+
+### When the script or game exits
+
+For queues and task plans on the main desktop or in a child session, the manager closes games started and managed by the current task before moving on. If the game exits first, the script has 15 seconds to finish or restart the game. If neither happens, the manager ends the task, marks it as failed and continues. Manually stopping the queue still cancels the remaining tasks.
+
+For custom scripts, specify the game process name if possible. Otherwise the manager checks processes launched by the script for games listed in the catalog. It never closes an existing game based on its name alone. Running a task individually leaves this cleanup disabled.
+
+For MAA, ALAS and custom projects with an Android package name, the manager checks the selected device through ADB and allows 15 seconds after the game exits. It closes emulators started by the queue when no longer needed. On retained devices it only closes games confirmed to have started during the current task.
 
 ### Run timeout
 

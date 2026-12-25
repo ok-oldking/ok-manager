@@ -51,12 +51,15 @@ public interface IScriptRunAdapter
 public sealed class ScriptRunAdapterRegistry
 {
     private readonly Dictionary<ScriptAppAdapter, IScriptRunAdapter> _adapters;
+    private readonly IEmulatorCliRunner _gameCli;
     private readonly SteamChildSessionHandoff _steamHandoff;
 
     public ScriptRunAdapterRegistry(
         IEnumerable<IScriptRunAdapter>? adapters = null,
-        SteamChildSessionHandoff? steamHandoff = null)
+        SteamChildSessionHandoff? steamHandoff = null,
+        IEmulatorCliRunner? gameCli = null)
     {
+        _gameCli = gameCli ?? new DefaultEmulatorCliRunner();
         var list = adapters ?? new IScriptRunAdapter[]
         {
             new MaaRunAdapter(),
@@ -78,6 +81,13 @@ public sealed class ScriptRunAdapterRegistry
         LogHubService? logs = null,
         CancellationToken cancellationToken = default)
     {
+        var game = isQueueRun && manifest.CustomGame is { Enabled: true } launch ? launch : null;
+        if (game is not null && target.Kind == ExecutionTargetKind.Desktop)
+            game = CustomGameLauncher.ResolveDesktopLaunch(manifest, game);
+        if (game is not null && CustomGameLauncher.Validate(game, target.EmulatorInstance is null,
+                target.EmulatorInstance is not null) is { } error)
+            throw new InvalidOperationException(error);
+
         if (isQueueRun)
             await QueueUpdateRunner.RunAsync(manifest, installDirectory, logs, cancellationToken).ConfigureAwait(false);
 
@@ -116,6 +126,24 @@ public sealed class ScriptRunAdapterRegistry
                 }
 
                 prepared = new PreparedScriptRun(manifest, finalArgs);
+            }
+
+            if (game is not null)
+            {
+                try
+                {
+                    if (target.EmulatorInstance is { } instance)
+                        await CustomGameLauncher.StartAndroidAsync(game, instance, _gameCli, cancellationToken,
+                            message => logs?.LogInfo(manifest.Id, message, "ADB")).ConfigureAwait(false);
+                    else
+                        prepared = new PreparedScriptRun(prepared.Manifest.WithDesktopGame(game),
+                            prepared.ArgumentsOverride, prepared.Dispose);
+                }
+                catch
+                {
+                    prepared.Dispose();
+                    throw;
+                }
             }
 
             if (steamCleanup is null)

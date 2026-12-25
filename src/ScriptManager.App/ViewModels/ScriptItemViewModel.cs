@@ -117,6 +117,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         GameResolution? childSessionMaxResolution = null)
     {
         Manifest = manifest;
+        Startup = new GameStartupViewModel(manifest, IsCustom ? manifest.CustomGame : state?.GameLaunch);
         _paths = paths;
         _isChildSessionSupportedBySystem = isChildSessionSupportedBySystem;
         _childSessionMaxResolution = childSessionMaxResolution;
@@ -371,6 +372,13 @@ public partial class ScriptItemViewModel : ViewModelBase
     public bool IsLocal => Manifest.Source.Type == DownloadSourceType.Local;
     public bool UsesGit => Manifest.Source.Type == DownloadSourceType.GitCheckout;
     /// <summary>A script the user added from their own file: never downloaded, edited from its card.</summary>
+    public GameStartupViewModel Startup { get; }
+
+    public ScriptManifest CreateTaskManifest()
+    {
+        return Manifest.ForTask(Startup.Enabled ? Startup.Snapshot() : null);
+    }
+
     public bool IsCustom => Manifest.Source.Type == DownloadSourceType.Custom;
     public string RemoveButtonText => Loc.Get(IsCustom ? "Custom_Remove" : "Scripts_Uninstall");
     public string RemoveButtonTooltip => Loc.Get(IsCustom ? "Custom_RemoveTooltip" : "Scripts_UninstallTooltip");
@@ -698,7 +706,6 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsCardError))]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(CanStop))]
-    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
     [NotifyPropertyChangedFor(nameof(CanEditRunSettings))]
     [NotifyPropertyChangedFor(nameof(CanRemove))]
     [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
@@ -761,13 +768,12 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     public string StopTooltip => Loc.Format("Scripts_StopTip", Name);
 
-    public ExecutionSessionMode OpenUiSessionMode =>
-        IsChildSessionSelected ? ExecutionSessionMode.ChildSession : ExecutionSessionMode.MainDesktop;
+    public ExecutionSessionMode OpenUiSessionMode => ExecutionSessionMode.MainDesktop;
 
     public string OpenUiSessionModeText => FormatSessionMode(OpenUiSessionMode);
 
-    public string OpenButtonText => Loc.Get(IsCustom ? "Scripts_Launch" : "Scripts_RunAlone");
-    public string RunAloneTooltip => Loc.Format(IsCustom ? "Scripts_LaunchTip" : "Scripts_RunAloneTip", Name, OpenUiSessionModeText);
+    public string OpenButtonText => Loc.Get("Scripts_RunAlone");
+    public string RunAloneTooltip => Loc.Format("Scripts_RunAloneTip", Name, OpenUiSessionModeText);
     public string QueueToggleName => $"{Name} · {Loc.Get("Scripts_QueueToggleName")}";
     public string TaskPickerName => $"{Name} · {Loc.Get("Scripts_TaskLabel")}";
     public string TaskTargetName => $"{Name} · {Loc.Get("Scripts_TaskTarget")}";
@@ -798,12 +804,11 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     /// <summary>A manual task uses the Run task slot for Stop.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
     [NotifyPropertyChangedFor(nameof(CanEditRunSettings))]
     private bool _isSingleRun;
 
-    /// <summary>Show Stop here for an interactive launch or a queue entry.</summary>
-    public bool ShowOpenSlotStop => CanStop && !IsSingleRun;
+    [ObservableProperty]
+    private bool _isScriptOpen;
 
     /// <summary>The install button only when there is something to do: install or update (not reinstall).</summary>
     public bool ShowInstallButton => CanDownload && (!IsInstalled || HasUpdate);

@@ -87,6 +87,18 @@ public partial class ScriptsView : UserControl
 
     private ScriptsViewModel? Vm => DataContext as ScriptsViewModel;
 
+    private void OnOpenLocationClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ScriptItemViewModel item } button ||
+            Vm?.StartScriptHandler is not { } open || !item.SupportsChildSession) return;
+
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        var child = new MenuItem { Header = Loc.Get("Scripts_OpenChild") };
+        child.Click += async (_, _) => await open(item, ScriptManager.Core.Models.ExecutionSessionMode.ChildSession);
+        menu.Items.Add(child);
+        menu.ShowAt(button);
+    }
+
     private async void OnTaskPickerOpened(object? sender, EventArgs e)
     {
         if (sender is ComboBox { DataContext: ScriptItemViewModel item })

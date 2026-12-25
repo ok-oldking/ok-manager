@@ -76,6 +76,9 @@ public sealed class InstalledScriptState
     /// </summary>
     public int? QueueTimeoutMinutes { get; set; }
 
+    // Custom projects store the same settings in CustomProjectDefinition instead.
+    public CustomGameLaunch? GameLaunch { get; set; }
+
     /// <summary>When true, check for and apply updates for this project automatically before a task or queue run.</summary>
     public bool AutoUpdateBeforeQueue { get; set; }
 
@@ -302,6 +305,9 @@ public sealed class CustomProjectDefinition
     /// <summary>Regular expression for scripts that never exit: a matching output line ends the queue run.</summary>
     public string? CompletionPattern { get; set; }
 
+    // Null keeps the existing behaviour: the script decides whether to start the game.
+    public CustomGameLaunch? GameLaunch { get; set; }
+
     /// <summary>Optional regular expression: a matching output line stops the queue run and marks it failed.</summary>
     public string? FailurePattern { get; set; }
 
@@ -312,6 +318,13 @@ public sealed class CustomProjectDefinition
     public string? IconPath { get; set; }
 
     public CustomProjectDefinition Clone() => (CustomProjectDefinition)MemberwiseClone();
+}
+
+public sealed record CustomGameLaunch(string Executable, string Arguments, string AndroidPackage, int DelaySeconds)
+{
+    // Existing custom projects with a launch definition already opted in.
+    public bool Enabled { get; init; } = true;
+    public string? WindowProcess { get; init; }
 }
 
 public sealed class ReleaseInfo

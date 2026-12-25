@@ -340,7 +340,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         }
     }
 
-    public async Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default)
+    public async Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default, bool scriptWindow = false)
     {
         await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -352,14 +352,14 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
             try
             {
-                await ConnectInternalAsync(showPreview: false, cancellationToken).ConfigureAwait(false);
+                await ConnectInternalAsync(showPreview: false, cancellationToken, scriptWindow).ConfigureAwait(false);
             }
             catch (BlankPasswordBlockedException) when (BlankPasswordConsentHandler is not null)
             {
                 // Passwordless account: ask right away instead of failing the run with a warning.
                 if (!await BlankPasswordConsentHandler().ConfigureAwait(false))
                     throw;
-                await ConnectInternalAsync(showPreview: false, cancellationToken).ConfigureAwait(false);
+                await ConnectInternalAsync(showPreview: false, cancellationToken, scriptWindow).ConfigureAwait(false);
             }
         }
         finally
@@ -368,7 +368,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         }
     }
 
-    private async Task ConnectInternalAsync(bool showPreview, CancellationToken cancellationToken)
+    private async Task ConnectInternalAsync(bool showPreview, CancellationToken cancellationToken, bool scriptWindow = false)
     {
         if (_rdpHost.State == ChildSessionConnectionState.Connected && _pipeHost.IsAgentConnected)
         {
@@ -424,7 +424,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             // Check after the startup delay: UU may have started while we were waiting.
             // Reconnecting a surviving session does not sign the user in again.
             cancellationToken.ThrowIfCancellationRequested();
-            var allowLogon = await MuMuChildSessionCheck.AllowUuLogonAsync(
+            var allowLogon = scriptWindow || await MuMuChildSessionCheck.AllowUuLogonAsync(
                 ChildSessionEnvironmentService.TryGetChildSessionId().HasValue, IsAutomaticQueue, UuLogonConsentHandler,
                 (client, service) => _logs.LogInfo("child-session",
                     $"MuMu 正在运行，登录前 GameViewer={client}, GameViewerService={service}", "子会话")).ConfigureAwait(false);

@@ -44,13 +44,15 @@ public static class ProcessJobExtensions
     /// Called with the script processes still running when the wait starts, then once a minute.
     /// </param>
     /// <param name="m9aProcessId">Exited M9A root whose MuMu enumeration helpers may linger.</param>
-    /// <returns>The game and background service processes still running once the script processes have exited.</returns>
+    /// <param name="ignoreQueueHelpers">Return orphaned UI helpers for cleanup after the script exits.</param>
+    /// <returns>The processes still running once the script processes have exited.</returns>
     public static async Task<IReadOnlyList<JobProcessInfo>> WaitForScriptProcessesExitAsync(
         this IProcessJob job,
         GameProcessTracker tracker,
         Action<IReadOnlyList<JobProcessInfo>>? reportWaiting,
         CancellationToken cancellationToken,
-        int? m9aProcessId = null)
+        int? m9aProcessId = null,
+        bool ignoreQueueHelpers = false)
     {
         DateTimeOffset? nextReport = DateTimeOffset.UtcNow;
         while (true)
@@ -64,7 +66,7 @@ public static class ProcessJobExtensions
                 .Where(p => !game.Contains(p.Id) && !BackgroundServiceProcesses.IsBackgroundService(p.ExecutablePath))
                 .Where(p => m9aProcessId is not int root || !IsM9aHelper(p, root, processes))
                 .ToList();
-            if (waitingFor.Count == 0)
+            if (waitingFor.Count == 0 || (ignoreQueueHelpers && waitingFor.All(IsQueueHelper)))
                 return processes;
 
             if (reportWaiting is not null && DateTimeOffset.UtcNow >= nextReport)
@@ -76,6 +78,10 @@ public static class ProcessJobExtensions
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static bool IsQueueHelper(JobProcessInfo process) =>
+        Path.GetFileName(process.ExecutablePath)?.ToLowerInvariant() is
+            "msedgewebview2.exe" or "crashpad_handler.exe" or "conhost.exe" or "epicwebhelper.exe";
 
     private static bool IsM9aHelper(JobProcessInfo process, int root, IReadOnlyList<JobProcessInfo> processes)
     {
@@ -199,13 +205,16 @@ public static class BackgroundServiceProcesses
 /// before it exits (OK-NTE kills <c>HTGame.exe</c> but leaves the NTE launcher open) would
 /// otherwise leave a launcher that looks like a script process and keeps the run waiting forever.
 /// Call <see cref="Watch"/> while the script runs, then pass the tracker to
-/// <see cref="ProcessJobExtensions.WaitForScriptProcessesExitAsync(IProcessJob, GameProcessTracker, Action{IReadOnlyList{JobProcessInfo}}?, CancellationToken)"/>.
+/// <see cref="ProcessJobExtensions.WaitForScriptProcessesExitAsync(IProcessJob, GameProcessTracker, Action{IReadOnlyList{JobProcessInfo}}?, CancellationToken, int?, bool)"/>.
 /// </summary>
 public sealed class GameProcessTracker
 {
-    private readonly string? _gameProcess;
+    private string? _gameProcess;
+    private readonly HashSet<string>? _candidates;
+    private bool _seenInJob;
     private readonly string? _scriptDirectory;
     private readonly Func<string, IReadOnlyList<string>> _findExternalGamePaths;
+    public bool GameRunning { get; private set; }
     private readonly HashSet<int> _known = new();
     private readonly HashSet<string> _knownGameDirs = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
@@ -213,9 +222,11 @@ public sealed class GameProcessTracker
     public GameProcessTracker(
         string? gameProcess,
         string? scriptDirectory = null,
-        Func<string, IReadOnlyList<string>>? findExternalGamePaths = null)
+        Func<string, IReadOnlyList<string>>? findExternalGamePaths = null,
+        IEnumerable<string>? gameCandidates = null)
     {
         _gameProcess = gameProcess;
+        _candidates = gameCandidates?.Select(GameWindowSpec.NormalizeProcess).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _scriptDirectory = scriptDirectory;
         _findExternalGamePaths = findExternalGamePaths ?? FindExternalGamePathsInCurrentSession;
     }
@@ -232,8 +243,13 @@ public sealed class GameProcessTracker
             // Forget exited processes so a reused PID is not taken for the game.
             _known.IntersectWith(alive);
 
+            // For unconfigured custom scripts, discover a catalog game only inside this job.
+            if (string.IsNullOrWhiteSpace(_gameProcess) && _candidates is { Count: > 0 })
+                _gameProcess = processes.Select(p => Path.GetFileName(p.ExecutablePath)).OfType<string>()
+                    .FirstOrDefault(name => _candidates.Contains(GameWindowSpec.NormalizeProcess(name)));
+
             IReadOnlyList<string>? externalPaths = null;
-            if (!string.IsNullOrWhiteSpace(_gameProcess) && processes.Count > 0)
+            if (!string.IsNullOrWhiteSpace(_gameProcess))
             {
                 var spec = new GameWindowSpec { Process = _gameProcess };
                 var foundInJob = false;
@@ -251,7 +267,8 @@ public sealed class GameProcessTracker
                 // If the game broke out of the JobObject (e.g. launched via an anti-cheat service
                 // or elevated helper), look for it in the current Windows session so we still learn
                 // its install directory and recognize its launcher inside the job.
-                if (!foundInJob)
+                _seenInJob |= foundInJob;
+                if (!_seenInJob)
                 {
                     externalPaths = _findExternalGamePaths(_gameProcess);
                     foreach (var path in externalPaths)
@@ -261,6 +278,7 @@ public sealed class GameProcessTracker
                             _knownGameDirs.Add(dir);
                     }
                 }
+                GameRunning = foundInJob || externalPaths?.Count > 0;
             }
 
             _known.UnionWith(GameProcessTree.Find(processes, _gameProcess, _scriptDirectory, externalPaths, _knownGameDirs));
@@ -282,7 +300,7 @@ public sealed class GameProcessTracker
 
     private static IReadOnlyList<string> FindExternalGamePathsInCurrentSession(string gameProcess)
     {
-        var name = Path.GetFileNameWithoutExtension(gameProcess.Trim());
+        var name = GameWindowSpec.NormalizeProcess(gameProcess);
         if (string.IsNullOrWhiteSpace(name))
             return Array.Empty<string>();
 
@@ -290,7 +308,8 @@ public sealed class GameProcessTracker
         int currentSession;
         try
         {
-            currentSession = Process.GetCurrentProcess().SessionId;
+            using var self = Process.GetCurrentProcess();
+            currentSession = self.SessionId;
         }
         catch
         {
@@ -314,7 +333,7 @@ public sealed class GameProcessTracker
                 if (proc.SessionId != currentSession)
                     continue;
 
-                var fileName = proc.MainModule?.FileName;
+                var fileName = ScriptProcessWait.QueryImagePath(proc.Id);
                 if (!string.IsNullOrEmpty(fileName))
                     (paths ??= new List<string>()).Add(fileName);
             }
@@ -332,16 +351,18 @@ public sealed class GameProcessTracker
     }
 
     /// <summary>Observes the job's processes every second until <paramref name="cancellationToken"/> is cancelled.</summary>
-    public async Task Watch(IProcessJob job, CancellationToken cancellationToken)
+    public async Task Watch(IProcessJob? job, CancellationToken cancellationToken, Action<bool, IReadOnlyList<JobProcessInfo>>? onSample = null)
     {
-        if (string.IsNullOrWhiteSpace(_gameProcess))
+        if (string.IsNullOrWhiteSpace(_gameProcess) && _candidates is not { Count: > 0 })
             return;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                Observe(job.GetProcesses());
+                var processes = job?.GetProcesses() ?? [];
+                Observe(processes);
+                onSample?.Invoke(GameRunning, processes);
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)

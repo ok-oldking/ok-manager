@@ -16,7 +16,10 @@ public enum RunIssueKind
     Error,
 
     /// <summary>The run ended with a non-zero exit code or failed to start.</summary>
-    Failed
+    Failed,
+
+    /// <summary>A task explicitly reported a partial result.</summary>
+    TaskWarning
 }
 
 public sealed class RunIssue
@@ -134,9 +137,13 @@ public sealed partial class RunMonitor : IDisposable
                 CloseOpen(RunIssueKind.SilentLog, time);
             }
 
-            if (IsErrorLine(entry))
+            // ok-script reports skipped daily rewards with info_set Warning even on exit 0.
+            var taskWarning = entry.Level is LogLevelKind.StdOut or LogLevelKind.StdErr &&
+                entry.Message.Contains(":info_set Warning ", StringComparison.Ordinal);
+            if (IsErrorLine(entry) || taskWarning)
             {
-                var last = _issues.LastOrDefault(i => i.Kind == RunIssueKind.Error);
+                var kind = taskWarning ? RunIssueKind.TaskWarning : RunIssueKind.Error;
+                var last = _issues.LastOrDefault(i => i.Kind == kind);
                 if (last is not null && time - last.End <= ErrorMergeWindow)
                 {
                     last.End = time;
@@ -144,7 +151,7 @@ public sealed partial class RunMonitor : IDisposable
                 }
                 else if (_issues.Count < MaxIssues)
                 {
-                    _issues.Add(new RunIssue { Kind = RunIssueKind.Error, Start = time, End = time, Message = entry.Message });
+                    _issues.Add(new RunIssue { Kind = kind, Start = time, End = time, Message = entry.Message });
                     captureNow = true;
                 }
             }
@@ -364,6 +371,7 @@ public sealed partial class RunMonitor : IDisposable
                     var inside = ticks.Where(t => t.Time >= issue.Start && t.Time <= issue.End).ToList();
                     foreach (var t in Thin(inside, 6)) keep.Add(t.Sequence);
                     break;
+                case RunIssueKind.TaskWarning:
                 case RunIssueKind.Error:
                     var before = ticks.LastOrDefault(t => t.Time <= issue.Start);
                     var after = ticks.FirstOrDefault(t => t.Time > issue.Start);

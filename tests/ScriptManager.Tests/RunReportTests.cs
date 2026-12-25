@@ -35,6 +35,19 @@ public sealed class RunReportTests : IDisposable
         => new(time.ToUniversalTime(), "demo", level, "stdout", message);
 
     [Fact]
+    public void SkippedRewards_AreReportedSeparatelyFromErrors()
+    {
+        using var monitor = NewMonitor();
+        var now = DateTimeOffset.Now;
+        monitor.AddLog(Line(now, LogLevelKind.StdOut, "WARNING retrying capture"));
+        Assert.Empty(monitor.Issues);
+        monitor.AddLog(Line(now, LogLevelKind.StdOut, "INFO TaskExecutor DailyTask:info_set Warning 已跳过奖励领取。"));
+        Assert.Equal(RunIssueKind.TaskWarning, Assert.Single(monitor.Issues).Kind);
+        monitor.AddLog(Line(now, LogLevelKind.StdErr, "ERROR crash"));
+        Assert.Contains(monitor.Issues, issue => issue.Kind == RunIssueKind.Error);
+    }
+
+    [Fact]
     public void StillGameScreen_IsFlaggedAfterStuckTime_AndClosedWhenItMoves()
     {
         using var monitor = NewMonitor();
@@ -126,6 +139,28 @@ public sealed class RunReportTests : IDisposable
 
         monitor.AddLog(Line(t0.AddMinutes(4), LogLevelKind.StdOut, "back"));
         Assert.False(Assert.Single(monitor.Issues).IsOpen);
+    }
+
+    [Fact]
+    public void Maa_BaseShiftTracksNewFacilitiesButNotRepeatedLines()
+    {
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(_tempRoot, "debug")).FullName, "gui.log");
+        using var monitor = NewMonitor(new ScriptManifest { Id = "maa", AppAdapter = ScriptAppAdapter.Maa, InstallDirectory = _tempRoot });
+        var start = DateTimeOffset.Now;
+        monitor.AddLog(Line(start, LogLevelKind.StdErr, "native warning"));
+        void Facility(int minute, string name)
+        {
+            var at = start.AddMinutes(minute);
+            File.AppendAllText(file, $"[{at:yyyy-MM-dd HH:mm:ss.fff}][INF][TaskQueueViewModel]     <2> 当前设施: {name}\r\n");
+            monitor.CheckSilence(at);
+        }
+        Facility(1, "制造站 01");
+        Facility(2, "制造站 02");
+        Facility(3, "贸易站 01");
+        Assert.Empty(monitor.Issues);
+        Facility(4, "贸易站 01");
+        Facility(5, "贸易站 01");
+        Assert.Equal(RunIssueKind.SilentLog, Assert.Single(monitor.Issues).Kind);
     }
 
     [Fact]

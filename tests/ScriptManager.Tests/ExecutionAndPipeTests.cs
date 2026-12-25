@@ -166,7 +166,8 @@ public sealed class ExecutionAndPipeTests : IDisposable
         var paths = new AppPaths(_tempRoot);
         using var logs = new LogHubService(paths);
         using var pipeHost = new ChildSessionPipeHost(logs);
-        var runner = new ChildSessionScriptRunner(paths, logs, pipeHost, new CancelledLoginController());
+        var controller = new CancelledLoginController();
+        var runner = new ChildSessionScriptRunner(paths, logs, pipeHost, controller);
 
         var cmdPath = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         var manifest = new ScriptManifest
@@ -182,14 +183,23 @@ public sealed class ExecutionAndPipeTests : IDisposable
         Assert.True(result.WasCancelled);
         Assert.Equal(-1, result.ExitCode);
         Assert.Equal("已取消 Windows 子会话登录。", result.ErrorMessage);
+        Assert.False(controller.LastScriptWindow);
+        await runner.RunAsync(manifest.ForScriptWindow());
+        Assert.True(controller.LastScriptWindow);
+        await runner.RunAsync(manifest.ForDesktopQueue());
+        Assert.False(controller.LastScriptWindow);
     }
 
     private sealed class CancelledLoginController : IChildSessionController
     {
         public ChildSessionConnectionState ConnectionState => ChildSessionConnectionState.Disconnected;
         public bool IsAgentConnected => false;
-        public Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default)
-            => Task.FromException(new OperationCanceledException("已取消 Windows 子会话登录。"));
+        public bool LastScriptWindow { get; private set; }
+        public Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default, bool scriptWindow = false)
+        {
+            LastScriptWindow = scriptWindow;
+            return Task.FromException(new OperationCanceledException("已取消 Windows 子会话登录。"));
+        }
         public Task DisconnectAsync() => Task.CompletedTask;
     }
 

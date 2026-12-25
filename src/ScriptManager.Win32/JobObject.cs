@@ -77,7 +77,7 @@ public sealed class JobObject : IProcessJob
         var result = new List<JobProcessInfo>(ids.Count);
         foreach (var id in ids)
         {
-            result.Add(new JobProcessInfo(id, parents.TryGetValue(id, out var parent) ? parent : 0, QueryImagePath(id)));
+            result.Add(new JobProcessInfo(id, parents.TryGetValue(id, out var parent) ? parent : 0, ScriptProcessWait.QueryImagePath(id)));
         }
         return result;
     }
@@ -101,22 +101,6 @@ public sealed class JobObject : IProcessJob
             CloseHandle(snapshot);
         }
         return parents;
-    }
-
-    private static string? QueryImagePath(int processId)
-    {
-        var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)processId);
-        if (process == IntPtr.Zero) return null;
-        try
-        {
-            var buffer = new char[1024];
-            var size = (uint)buffer.Length;
-            return QueryFullProcessImageNameW(process, 0, buffer, ref size) ? new string(buffer, 0, (int)size) : null;
-        }
-        finally
-        {
-            CloseHandle(process);
-        }
     }
 
     public void AssignProcess(Process process)
@@ -253,7 +237,6 @@ public sealed class JobObject : IProcessJob
     }
 
     private const uint TH32CS_SNAPPROCESS = 0x00000002;
-    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct PROCESSENTRY32W
@@ -281,13 +264,6 @@ public sealed class JobObject : IProcessJob
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, [Out] char[] lpExeName, ref uint lpdwSize);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);

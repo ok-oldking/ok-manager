@@ -15,6 +15,8 @@ public sealed record GameSuggestion(string Process, string Label)
 /// <summary>The add / edit form of a custom script, filled in from the picked file.</summary>
 public sealed partial class CustomScriptEditorViewModel : ViewModelBase
 {
+    private readonly CustomGameLaunch? _existingGameLaunch;
+
     /// <summary>A new script, filled in from the picked file.</summary>
     public CustomScriptEditorViewModel(CustomScriptAutoFill fill)
     {
@@ -25,6 +27,7 @@ public sealed partial class CustomScriptEditorViewModel : ViewModelBase
     /// <summary>Editing an existing custom script.</summary>
     public CustomScriptEditorViewModel(CustomProjectDefinition existing)
     {
+        _existingGameLaunch = existing.GameLaunch;
         EditingId = existing.Id;
         _name = existing.Name;
         _notes = existing.Notes ?? string.Empty;
@@ -164,6 +167,7 @@ public sealed partial class CustomScriptEditorViewModel : ViewModelBase
         GameProcess = string.IsNullOrWhiteSpace(GameProcess) ? null : GameProcess.Trim(),
         GameTitle = string.IsNullOrWhiteSpace(GameTitle) ? null : GameTitle.Trim(),
         CompletionPattern = string.IsNullOrWhiteSpace(CompletionPattern) ? null : CompletionPattern.Trim(),
+        GameLaunch = _existingGameLaunch,
         FailurePattern = string.IsNullOrWhiteSpace(FailurePattern) ? null : FailurePattern.Trim(),
         OutputEncoding = string.IsNullOrWhiteSpace(OutputEncoding) ? null : OutputEncoding.Trim(),
         IconPath = iconPath
