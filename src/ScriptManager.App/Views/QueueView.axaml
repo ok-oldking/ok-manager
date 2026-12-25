@@ -17,8 +17,14 @@
                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <TextBlock Text="{Binding [Queue_Title], Source={x:Static loc:Loc.Instance}}" Classes="section-title" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding QueuedCountText}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                            <CheckBox IsChecked="{Binding ScriptsOnly}" IsEnabled="{Binding CanChangeScriptsOnly}"
+                                      MinHeight="22" Padding="4,0" FontSize="13"
+                                      Content="{Binding [Queue_ScriptsOnly], Source={x:Static loc:Loc.Instance}}"
+                                      ToolTip.Tip="{Binding [Queue_ScriptsOnlyTip], Source={x:Static loc:Loc.Instance}}" />
+                        </StackPanel>
                     </Grid>
+                    <TextBlock Text="{Binding QueuedCountText}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding QueueStatusText}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowQueueStatus}" />
                     <Grid ColumnDefinitions="Auto,*,Auto" HorizontalAlignment="Left" ColumnSpacing="6">
                         <TextBlock Text="&#x25F7;" FontSize="13" Opacity="0.72" VerticalAlignment="Center" />
@@ -41,7 +47,7 @@
                     </Button>
                     <Button x:Name="RunPlanButton" Classes="queue-start" HorizontalAlignment="Stretch"
                             Click="OnRunPlanClick"
-                            IsVisible="{Binding !IsQueueRunning}" IsEnabled="{Binding !IsSingleRunActive}"
+                            IsVisible="{Binding !IsQueueRunning}" IsEnabled="{Binding CanLaunchTasks}"
                             AutomationProperties.Name="{Binding [Queue_RunPlan], Source={x:Static loc:Loc.Instance}}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="{Binding [Queue_RunPlan], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />

@@ -195,6 +195,7 @@ public sealed class ManifestService
         copy.CompletionLogPattern = manifest.CompletionLogPattern;
         copy.FailureLogPattern = manifest.FailureLogPattern;
         copy.IsQueueRun = manifest.IsQueueRun;
+        copy.CustomGame = manifest.CustomGame;
         return copy;
     }
 

@@ -85,7 +85,7 @@ internal static partial class Translations
         ["Scripts_QueueInstanceTooltip"] = "要執行的實例（在該軟體中儲存的實例）；預設執行軟體中設定為自動執行的實例",
         ["Scripts_QueueBetterGiProfileTooltip"] = "要執行的 BetterGI 一條龍設定（讀取自 User/OneDragon）；預設執行 BetterGI 目前選取的設定",
         ["Scripts_ResolutionTooltip"] = "執行任務前調整遊戲解析度",
-        ["Scripts_SessionModeTooltip"] = "選擇任務執行位置。開啟介面一律使用主桌面。",
+        ["Scripts_SessionModeTooltip"] = "選擇任務執行位置。「開啟腳本」預設使用主桌面。",
         ["Scripts_DesktopSessionSingle"] = "遊戲 PC 端（非模擬器，單選）",
         ["Scripts_PcClientMainDesktop"] = "PC 端 · 主桌面",
         ["Scripts_PcClientChildSession"] = "PC 端 · 子工作階段",
@@ -229,6 +229,20 @@ internal static partial class Translations
         ["Custom_CompletionPlaceholder"] = "選填，正規表示式",
         ["Custom_PickScript"] = "選擇要執行的腳本",
         ["Custom_PickWorkingDir"] = "選擇工作目錄",
+        ["Custom_LaunchGame"] = "由管家先啟動遊戲",
+        ["Custom_LaunchHint"] = "僅執行任務、佇列和排程生效。「開啟腳本」略過此設定。最多等待遊戲視窗或模擬器內遊戲進入前景 120 秒。",
+        ["Custom_GameArgs"] = "遊戲啟動參數（選填）",
+        ["Custom_AndroidPackage"] = "Android 遊戲套件名稱",
+        ["Startup_Settings"] = "啟動設定",
+        ["Startup_Path"] = "遊戲程式路徑",
+        ["Startup_Process"] = "視窗處理程序名稱（選填）",
+        ["Startup_Timeout"] = "等待遊戲視窗逾時",
+        ["Startup_Lost"] = "延遲結束時未偵測到遊戲視窗",
+        ["Custom_Delay"] = "偵測到遊戲後延遲（秒）",
+        ["Custom_GameExeRequired"] = "請選擇有效的遊戲 .exe 檔案。",
+        ["Custom_PackageRequired"] = "請輸入有效的 Android 遊戲套件名稱，例如 com.example.game。",
+        ["Custom_AdbMissing"] = "找不到模擬器的 ADB 程式或裝置位址，請重新整理模擬器清單。",
+        ["Custom_AndroidTimeout"] = "等待 Android 系統啟動逾時。",
         ["Custom_PickGame"] = "選擇遊戲程式",
         ["Custom_Edit"] = "編輯",
         ["Custom_EditTooltip"] = "修改此自訂腳本的設定",
@@ -277,7 +291,8 @@ internal static partial class Translations
         ["Scripts_MissingTask"] = "{0} 無法使用，請重新選擇任務或執行個體",
         ["Scripts_TaskTarget"] = "任務執行位置",
         ["Scripts_TaskLabel"] = "任務 / 執行個體",
-        ["Scripts_RunAlone"] = "開啟介面",
+        ["Scripts_OpenChild"] = "在子工作階段開啟",
+        ["Scripts_RunAlone"] = "開啟腳本",
         ["Scripts_RunAloneTip"] = "在{1}開啟「{0}」的介面，不執行任務",
         ["Scripts_RunTasks"] = "執行任務",
         ["Scripts_RunTasksTip"] = "執行任務 · {0} · {1} · {2}",
@@ -304,6 +319,8 @@ internal static partial class Translations
         ["Queue_StartTip"] = "依清單順序執行已加入佇列的專案",
         ["Queue_ViewChildSession"] = "檢視子工作階段",
         ["Queue_ViewChildSessionTip"] = "顯示子工作階段預覽視窗，查看正在執行的專案",
+        ["Queue_ScriptsOnly"] = "僅管理腳本",
+        ["Queue_ScriptsOnlyTip"] = "可同時開啟多個腳本，暫停執行任務、佇列與計畫。退出此模式並關閉腳本後可恢復執行。",
         ["Queue_StartBtn"] = "開始佇列",
         ["Queue_Idle"] = "佇列閒置",
         ["Queue_EmptyHint"] = "開啟專案右側的「加入佇列」開關",

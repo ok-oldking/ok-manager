@@ -6,7 +6,7 @@ public interface IChildSessionController
 {
     ChildSessionConnectionState ConnectionState { get; }
     bool IsAgentConnected { get; }
-    Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default);
+    Task EnsureConnectedWithAgentAsync(CancellationToken cancellationToken = default, bool scriptWindow = false);
     Task DisconnectAsync();
 }
 
@@ -62,7 +62,7 @@ public sealed class ChildSessionScriptRunner : IScriptSessionRunner
             _logs.LogInfo(manifest.Id, "子会话代理尚未连接，正在连接子会话...", "子会话运行器");
             try
             {
-                await _controller.EnsureConnectedWithAgentAsync(cancellationToken).ConfigureAwait(false);
+                await _controller.EnsureConnectedWithAgentAsync(cancellationToken, manifest.IsScriptWindow).ConfigureAwait(false);
             }
             catch (OperationCanceledException ex)
             {

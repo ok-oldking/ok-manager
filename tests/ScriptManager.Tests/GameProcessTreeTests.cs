@@ -275,6 +275,22 @@ public class GameProcessTreeTests
         Assert.Equal(expected, BackgroundServiceProcesses.IsBackgroundService(path));
     }
 
+    [Fact]
+    public async Task Queue_waits_for_the_worker_but_returns_orphaned_ui_helpers_for_cleanup()
+    {
+        JobProcessInfo worker = new(1, 0, @"C:\Scripts\MaaNikki.exe");
+        JobProcessInfo web = new(2, 1, @"C:\WebView\msedgewebview2.exe");
+        JobProcessInfo crash = new(3, 2, @"C:\WebView\crashpad_handler.exe");
+        var job = new FakeJob([worker, web, crash], [web, crash]);
+        var reported = new List<IReadOnlyList<JobProcessInfo>>();
+
+        var left = await job.WaitForScriptProcessesExitAsync(new GameProcessTracker(null), reported.Add,
+            CancellationToken.None, ignoreQueueHelpers: true).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Contains(worker, Assert.Single(reported));
+        Assert.Equal(new[] { web, crash }, left);
+    }
+
     private sealed class FakeJob(params IReadOnlyList<JobProcessInfo>[] snapshots) : IProcessJob
     {
         private int _next;

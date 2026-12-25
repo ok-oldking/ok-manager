@@ -311,6 +311,63 @@ public sealed class ScriptManifest
     /// </summary>
     public GameWindowSpec? GameWindow { get; set; }
 
+    [JsonIgnore]
+    public bool IsScriptWindow { get; private set; }
+
+    public ScriptManifest ForTask(CustomGameLaunch? game)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.CustomGame = game;
+        return run;
+    }
+
+    public ScriptManifest WithDesktopGame(CustomGameLaunch game)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.DesktopGame = game;
+        var defaultProcess = string.Equals(Path.GetFileName(Executable), "MaaNikki.exe", StringComparison.OrdinalIgnoreCase)
+            ? "X6Game-Win64-Shipping.exe" : Path.GetFileName(game.Executable);
+        run.GameWindow = new GameWindowSpec
+        {
+            Process = !string.IsNullOrWhiteSpace(game.WindowProcess) ? game.WindowProcess
+                : !string.IsNullOrWhiteSpace(GameWindow?.Process) ? GameWindow.Process : defaultProcess,
+            Title = string.IsNullOrWhiteSpace(game.WindowProcess) ? GameWindow?.Title : null,
+            FitToScreen = GameWindow?.FitToScreen
+        };
+        return run;
+    }
+
+    public ScriptManifest ForScriptWindow()
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.IsScriptWindow = true;
+        run.CustomGame = null;
+        run.DesktopGame = null;
+        return run;
+    }
+
+    [JsonIgnore]
+    public bool ManageQueueGame { get; private set; }
+
+    [JsonIgnore]
+    public string[]? QueueGameCandidates { get; private set; }
+
+    // A prepared manifest can still be the shared catalog instance.
+    public ScriptManifest ForDesktopQueue(string[]? gameCandidates = null)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.ManageQueueGame = true;
+        run.QueueGameCandidates = gameCandidates;
+        return run;
+    }
+
+    [JsonIgnore]
+    public CustomGameLaunch? CustomGame { get; set; }
+
+    // Only populated for a prepared desktop run, never when opening the script for configuration.
+    [JsonIgnore]
+    public CustomGameLaunch? DesktopGame { get; set; }
+
     /// <summary>
     /// Environment variables set for the program, e.g. { "PYTHONIOENCODING": "utf-8" } so a Python
     /// program writes UTF-8 to the redirected console instead of the system code page.

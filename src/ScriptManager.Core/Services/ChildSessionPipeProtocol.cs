@@ -95,6 +95,9 @@ public sealed class AgentMessage
     /// <summary>SessionGpu: the GPU's name, as Windows reports it.</summary>
     public string? GpuName { get; set; }
     public string? ScriptId { get; set; }
+    public string[]? QueueGameCandidates { get; set; }
+    public bool ManageQueueGame { get; set; }
+    public CustomGameLaunch? DesktopGame { get; set; }
     public string? Executable { get; set; }
     public string? Arguments { get; set; }
     public string? WorkingDirectory { get; set; }

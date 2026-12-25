@@ -61,6 +61,13 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
 
         try
         {
+            await using var ownedGame = manifest.ManageQueueGame && manifest.DesktopGame is not null
+                ? new QueueGameScope(_jobFactory.CreateKillOnCloseJob(), message => _logs.LogInfo(manifest.Id, message, "运行器"))
+                : null;
+            if (manifest.DesktopGame is { } game)
+                await CustomGameLauncher.StartDesktopAsync(game, active.Cts.Token, ownedGame?.Job, manifest.GameWindow,
+                    message => _logs.LogInfo(manifest.Id, message, "运行器"), exePath).ConfigureAwait(false);
+
             var psi = new ProcessStartInfo
             {
                 FileName = exePath,
@@ -156,33 +163,18 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
             // the process and its job are known, even if cancellation preceded registration.
             using var reg = active.Cts.Token.Register(() => TerminateActive(active, manifest.Id));
 
-            // Watch the run from the start: a script may close the game before it exits and leave
-            // the game's launcher open, which is then only known as the game from earlier snapshots.
-            var gameTracker = new GameProcessTracker(manifest.GameWindow?.Process, workingDir);
-            using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(active.Cts.Token);
-            if (active.Job is { } watchedJob)
-                _ = gameTracker.Watch(watchedJob, watchCts.Token);
-
             try
             {
                 active.Cts.Token.ThrowIfCancellationRequested();
-                await process.WaitForProcessExitOnlyAsync(active.Cts.Token).ConfigureAwait(false);
-
-                if (active.Job is { ActiveProcessCount: > 0 } job)
+                var tracker = new GameProcessTracker(manifest.GameWindow?.Process ?? Path.GetFileName(manifest.DesktopGame?.Executable),
+                    workingDir, gameCandidates: manifest.QueueGameCandidates);
+                var gameError = await ScriptProcessWait.WaitAsync(process, active.Job, tracker, manifest.ManageQueueGame,
+                    message => _logs.LogInfo(manifest.Id, message, "运行器"), active.Cts.Token,
+                    m9aProcessId: manifest.AppAdapter == ScriptAppAdapter.M9a ? process.Id : null).ConfigureAwait(false);
+                if (gameError is not null)
                 {
-                    _logs.LogInfo(manifest.Id, $"启动器已退出（退出码 {process.ExitCode}），等待其子进程结束...", "运行器");
-                    var leftRunning = await job.WaitForScriptProcessesExitAsync(
-                        gameTracker,
-                        waiting => _logs.LogInfo(manifest.Id, $"仍在等待脚本进程退出：{ProcessJobExtensions.DescribeProcesses(waiting)}", "运行器"),
-                        active.Cts.Token,
-                        m9aProcessId: manifest.AppAdapter == ScriptAppAdapter.M9a ? process.Id : null).ConfigureAwait(false);
-                    if (leftRunning.Count > 0)
-                    {
-                        // The script left the game or a background service (adb) running; closing the job must not kill it.
-                        job.KeepProcessesOnClose();
-                        var names = string.Join("、", leftRunning.Select(p => Path.GetFileName(p.ExecutablePath ?? $"PID {p.Id}")).Distinct());
-                        _logs.LogInfo(manifest.Id, $"脚本进程已全部退出，以下游戏或后台服务进程保持运行：{names}。", "运行器");
-                    }
+                    _logs.LogError(manifest.Id, gameError, "运行器");
+                    return new ScriptRunResult(manifest.Id, -1, false, gameError);
                 }
 
                 if (!needsElevation)
@@ -200,10 +192,6 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
                 try { await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); } catch { }
                 _logs.LogInfo(manifest.Id, "已终止脚本及其整个进程树。", "运行器");
                 return new ScriptRunResult(manifest.Id, -1, WasCancelled: true);
-            }
-            finally
-            {
-                watchCts.Cancel();
             }
 
             var exitCode = process.ExitCode;

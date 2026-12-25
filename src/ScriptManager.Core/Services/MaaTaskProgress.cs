@@ -14,6 +14,7 @@ internal sealed partial class MaaTaskProgress
     private readonly DateTimeOffset _started;
     private readonly List<string> _failedTasks = new();
     private readonly HashSet<string> _failedTaskSet = new(StringComparer.Ordinal);
+    private string? _lastFacility;
     private int _reading;
     private long _offset;
     private DateTime _created;
@@ -34,7 +35,7 @@ internal sealed partial class MaaTaskProgress
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    [GeneratedRegex(@"^\[(?<time>[\d :.-]{23})\]\[INF\]\[TaskQueueViewModel\]\s*(?:<\d+>\s*)?(?:开始行动|开始任务|完成任务|任务已全部完成)")]
+    [GeneratedRegex(@"^\[(?<time>[\d :.-]{23})\]\[INF\]\[TaskQueueViewModel\]\s*(?:<\d+>\s*)?(?:开始行动|开始任务|完成任务|任务已全部完成|当前设施[:：]\s*(?<facility>\S+\s+\d+)\s*$)")]
     private static partial Regex ProgressLine();
 
     [GeneratedRegex(@"^\[(?<time>[\d :.-]{23})\]\[ERR\]\[TaskQueueViewModel\]\s*(?:<\d+>\s*)?(?:任务出错|任務出錯|Task\s*Error|タスクエラー|작업\s*오류)\s*[:：]\s*(?<task>.+?)\s*$", RegexOptions.IgnoreCase)]
@@ -109,7 +110,12 @@ internal sealed partial class MaaTaskProgress
                 {
                     if (TryParseInRunWindow(progress.Groups["time"].Value, now, out var at) &&
                         (latest is null || at > latest))
+                    {
+                        var facility = progress.Groups["facility"];
+                        if (facility.Success && facility.Value == _lastFacility) continue;
+                        _lastFacility = facility.Success ? facility.Value : null;
                         latest = at;
+                    }
                     continue;
                 }
 

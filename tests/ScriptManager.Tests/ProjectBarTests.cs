@@ -33,6 +33,34 @@ public sealed class ProjectBarTests : IDisposable
         new(_paths, new ManifestService(_paths), new StateStoreService(_paths), state,
             new QueueViewModel(new PowerCountdownViewModel()));
 
+    [Fact]
+    public async Task StartupSettings_PersistPerProjectAndOnlyApplyToTaskRuns()
+    {
+        var item = new ScriptItemViewModel(_manifest, null, _paths);
+        Assert.Null(item.CreateTaskManifest().CustomGame);
+        item.Startup.Enabled = true;
+        item.Startup.Executable = _paths.ResolveExecutablePath(_manifest);
+        item.Startup.WindowProcess = "Client.exe";
+        item.Startup.DelaySeconds = 9;
+        var list = CreateList(new AppState());
+        await list.SaveScriptStateAsync(item);
+        var saved = new StateStoreService(_paths).Load().Scripts[item.Id];
+        var restored = new ScriptItemViewModel(_manifest, saved, _paths);
+        var task = restored.CreateTaskManifest();
+        Assert.Equal(item.Startup.Snapshot(), task.CustomGame);
+        Assert.Null(_manifest.CustomGame);
+        var desktop = task.WithDesktopGame(task.CustomGame!);
+        Assert.Equal("Client.exe", desktop.GameWindow?.Process);
+        Assert.Null(desktop.ForScriptWindow().CustomGame);
+        Assert.Null(desktop.ForScriptWindow().DesktopGame);
+        restored.Startup.Enabled = false;
+        await list.SaveScriptStateAsync(restored);
+        var disabled = new StateStoreService(_paths).Load().Scripts[item.Id];
+        Assert.False(disabled.GameLaunch!.Enabled);
+        Assert.Equal(item.Startup.Executable, disabled.GameLaunch.Executable);
+        Assert.Null(restored.CreateTaskManifest().CustomGame);
+    }
+
     [Theory]
     [InlineData("OK-WW（鸣潮自动化）", "OK-WW", "鸣潮自动化")]
     [InlineData("OK-WW (Wuthering Waves)", "OK-WW", "Wuthering Waves")]
@@ -357,14 +385,64 @@ public sealed class ProjectBarTests : IDisposable
     }
 
     [Fact]
-    public void OpenUiFollowsDropdownSessionModeAndToggleRunSettingsWorks()
+    public async Task OpenScriptCommandAllowsIndependentLaunches()
+    {
+        var list = CreateList(new AppState());
+        var a = new ScriptItemViewModel(_manifest, null, _paths);
+        var b = new ScriptItemViewModel(new ScriptManifest { Id = "b", Name = "Second" }, null, _paths);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opened = new List<string>();
+        list.StartScriptHandler = (item, mode) =>
+        {
+            Assert.Equal(ExecutionSessionMode.MainDesktop, mode);
+            opened.Add(item.Id);
+            return item == a ? release.Task : Task.CompletedTask;
+        };
+        var first = list.StartScriptCommand.ExecuteAsync(a);
+        Assert.True(list.StartScriptCommand.CanExecute(b));
+        await list.StartScriptCommand.ExecuteAsync(b);
+        Assert.False(first.IsCompleted);
+        Assert.Equal(new[] { a.Id, b.Id }, opened);
+        release.SetResult();
+        await first;
+    }
+
+    [Fact]
+    public void OpenWindowsAndScriptsOnlyBlockNewTasksUntilBothClear()
+    {
+        var queue = CreateList(new AppState()).Queue;
+        queue.QueuedCount = 2;
+        Assert.True(queue.CanStartQueue);
+        queue.OpenScriptCount = 2;
+        Assert.False(queue.CanLaunchTasks);
+        queue.OpenScriptCount--;
+        Assert.False(queue.CanStartQueue);
+        queue.ScriptsOnly = true;
+        queue.OpenScriptCount--;
+        Assert.False(queue.CanLaunchTasks);
+        queue.ScriptsOnly = false;
+        Assert.True(queue.CanStartQueue);
+        queue.IsSingleRunActive = true;
+        Assert.False(queue.CanLaunchTasks);
+        queue.IsSingleRunActive = false;
+        queue.IsQueueRunning = true;
+        Assert.False(queue.CanChangeScriptsOnly);
+        Assert.False(queue.CanLaunchTasks);
+        var item = new ScriptItemViewModel(_manifest, null, _paths) { RunState = ScriptRunState.Running };
+        Assert.False(item.IsScriptOpen);
+        item.IsScriptOpen = true;
+        Assert.True(item.IsScriptOpen);
+    }
+
+    [Fact]
+    public void OpenUiDefaultsToMainRegardlessOfTaskAndToggleRunSettingsWorks()
     {
         var item = new ScriptItemViewModel(_manifest, null, _paths);
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
         Assert.Contains(item.OpenUiSessionModeText, item.RunAloneTooltip);
 
         item.SelectedSessionModeOption = item.AvailableSessionModes.Last();
-        Assert.Equal(ExecutionSessionMode.ChildSession, item.OpenUiSessionMode);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
         Assert.Contains(item.OpenUiSessionModeText, item.RunAloneTooltip);
 
         Assert.False(item.ShowRunSettings);
@@ -383,7 +461,7 @@ public sealed class ProjectBarTests : IDisposable
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
 
         item.IsChildSessionSelected = true;
-        Assert.Equal(ExecutionSessionMode.ChildSession, item.OpenUiSessionMode);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
 
         item.IsChildSessionSelected = false;
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);

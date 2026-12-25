@@ -70,6 +70,149 @@ public sealed class CustomScriptTests : IDisposable
     }
 
     [Fact]
+    public async Task GameLaunch_RoundTripsAndIsPreparedOnlyForDesktopRun()
+    {
+        var definition = new CustomProjectDefinition
+        {
+            Id = "custom-demo", Name = "Demo", ScriptPath = WriteFile("demo.cmd"), CompletionPattern = "done",
+            GameLaunch = new CustomGameLaunch(WriteFile("game.exe"), "--window", "com.example.demo", 5)
+        };
+        var store = new StateStoreService(new AppPaths(_tempRoot));
+        await store.SaveAsync(new AppState { CustomProjects = [definition] });
+        var manifest = CustomScriptService.CreateManifest(Assert.Single(store.Load().CustomProjects));
+        using var run = await new ScriptRunAdapterRegistry().PrepareAsync(
+            ManifestService.CreateQueueRunManifest(manifest), _tempRoot,
+            ExecutionTarget.Desktop(ExecutionSessionMode.ChildSession), null, true);
+        Assert.Null(manifest.DesktopGame);
+        Assert.Equal(definition.GameLaunch, run.Manifest.DesktopGame);
+        var request = new AgentMessage { Type = AgentMessageType.StartScript, DesktopGame = run.Manifest.DesktopGame };
+        Assert.Equal(definition.GameLaunch, AgentMessage.DeserializeLine(request.SerializeLine())!.DesktopGame);
+    }
+
+    [Theory]
+    [InlineData("HD", "", "-krqlv=hd")]
+    [InlineData("UHD", "-krqlv=sd", "-krqlv=sd")]
+    [InlineData("other", "", "")]
+    public async Task WutheringWaves_UsesBootstrapAndRespectsExplicitArguments(string bundle, string args, string expected)
+    {
+        var client = WriteFile(@"Client\Binaries\Win64\Client-Win64-Shipping.exe");
+        var bootstrap = WriteFile("Wuthering Waves.exe");
+        WriteFile("launcherDownloadConfig.json", "{\"bundles\":{\"" + bundle + "\":{}}}");
+        var manifest = new ScriptManifest { Id = "okww", GameWindow = new() { Process = Path.GetFileName(client) },
+            CustomGame = new(client, args, "", 3) };
+        using var run = await new ScriptRunAdapterRegistry().PrepareAsync(manifest, _tempRoot,
+            ExecutionTarget.Desktop(ExecutionSessionMode.MainDesktop), null, true);
+        Assert.Equal(bootstrap, run.Manifest.DesktopGame?.Executable);
+        Assert.Equal(expected, run.Manifest.DesktopGame?.Arguments);
+        Assert.Equal(Path.GetFileName(client), run.Manifest.GameWindow?.Process);
+        Assert.Equal(client, manifest.CustomGame.Executable);
+    }
+
+    [Fact]
+    public void MaaNikki_DefaultsToUtf8AndHonorsManualEncoding()
+    {
+        var definition = new CustomProjectDefinition
+        {
+            Id = "custom-nikki", Name = "Nikki", ScriptPath = WriteFile("MaaNikki.exe")
+        };
+        Assert.Equal("utf-8", CustomScriptService.CreateManifest(definition).OutputEncoding);
+        definition.OutputEncoding = "ansi";
+        Assert.Equal("ansi", CustomScriptService.CreateManifest(definition).OutputEncoding);
+    }
+
+    [Fact]
+    public void NikkiLauncher_MonitorsClientInsteadOfLauncher()
+    {
+        var game = new CustomGameLaunch(WriteFile("launcher.exe"), "", "", 3);
+        var manifest = new ScriptManifest { Executable = WriteFile("MaaNikki.exe") };
+        Assert.Equal("X6Game-Win64-Shipping.exe", manifest.WithDesktopGame(game).GameWindow?.Process);
+        Assert.Equal("Other.exe", manifest.WithDesktopGame(game with { WindowProcess = "Other.exe" }).GameWindow?.Process);
+        Assert.Null(manifest.ForScriptWindow().DesktopGame);
+    }
+
+    private sealed class FakeAdb : IEmulatorCliRunner
+    {
+        public int StartsRequired { get; init; } = 1;
+        public bool AlreadyFocused { get; set; }
+        public List<string> Commands { get; } = [];
+        public Task<ProcessResult> RunAsync(string fileName, IReadOnlyList<string> arguments,
+            string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            Commands.Add(string.Join(" ", arguments));
+            if (arguments.Contains("pidof")) return Task.FromResult(new ProcessResult(1, "", ""));
+            var output = arguments.Contains("resolve-activity") ? "com.example.game/.Main" : arguments.Contains("dumpsys")
+                ? AlreadyFocused || Commands.Count(c => c.Contains("am start")) >= StartsRequired ? "mCurrentFocus=Window{ab u0 com.example.game/.Main}"
+                    : "mCurrentFocus=Window{ab u0 com.example.game.other/.Main}"
+                : "1";
+            return Task.FromResult(new ProcessResult(0, output, ""));
+        }
+    }
+
+    [Fact]
+    public async Task AndroidGame_BuiltInReusesForegroundAndSkipsStartupForOpen()
+    {
+        var adb = new FakeAdb { AlreadyFocused = true };
+        var target = ExecutionTarget.Emulator(new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu",
+            WriteFile("manager.exe"), "0", "Test", EmulatorInstanceStatus.Online, "127.0.0.1:5555"));
+        WriteFile("adb.exe");
+        var registry = new ScriptRunAdapterRegistry(gameCli: adb);
+        var manifest = new ScriptManifest { Id = "maa", AppAdapter = ScriptAppAdapter.Maa,
+            CustomGame = new("", "", "com.example.game", 0) };
+        using var open = await registry.PrepareAsync(manifest, _tempRoot, target, null, false);
+        Assert.Empty(adb.Commands);
+        using var run = await registry.PrepareAsync(manifest, _tempRoot, target, null, true);
+        Assert.Contains(adb.Commands, command => command.EndsWith("dumpsys window"));
+        Assert.DoesNotContain(adb.Commands, command => command.Contains("am start"));
+    }
+
+    [Fact]
+    public async Task AndroidGame_AbortsIfWindowDisappearsDuringDelay()
+    {
+        var adb = new FakeAdb { AlreadyFocused = true };
+        var instance = new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu", WriteFile("manager.exe"),
+            "0", "Test", EmulatorInstanceStatus.Online, "127.0.0.1:5555");
+        WriteFile("adb.exe");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CustomGameLauncher.StartAndroidAsync(
+            new("", "", "com.example.game", 1), instance, adb, CancellationToken.None, _ => {
+                if (adb.Commands.Count(c => c.EndsWith("dumpsys window")) == 2) adb.AlreadyFocused = false;
+            }));
+        Assert.Equal(3, adb.Commands.Count(c => c.EndsWith("dumpsys window")));
+    }
+
+    [Fact]
+    public async Task AndroidGame_RetriesOnceWhenColdBootDroppedLaunch()
+    {
+        var adb = new FakeAdb { StartsRequired = 2 };
+        var instance = new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu", WriteFile("manager.exe"),
+            "0", "Test", EmulatorInstanceStatus.Online, "127.0.0.1:5555");
+        WriteFile("adb.exe");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await CustomGameLauncher.StartAndroidAsync(new("", "", "com.example.game", 0), instance, adb, timeout.Token);
+        Assert.Equal(2, adb.Commands.Count(c => c.Contains("am start")));
+        Assert.Single(adb.Commands, c => c.Contains("pidof"));
+    }
+
+    [Fact]
+    public async Task AndroidGame_StartsOnSelectedDeviceOnlyAfterBoot()
+    {
+        var adb = new FakeAdb();
+        var instance = new EmulatorInstanceInfo("mumu", EmulatorType.MuMu, "MuMu", WriteFile("manager.exe"),
+            "0", "Test", EmulatorInstanceStatus.Online, "127.0.0.1:5555");
+        WriteFile("adb.exe");
+        var game = new CustomGameLaunch("", "", "com.example.game", 0);
+        Assert.Null(CustomGameLauncher.Validate(game, false, true));
+        Assert.NotNull(CustomGameLauncher.Validate(game, true, true));
+        Assert.NotNull(CustomGameLauncher.Validate(game with { AndroidPackage = "bad package" }, false, true));
+        await CustomGameLauncher.StartAndroidAsync(game, instance, adb, CancellationToken.None);
+        Assert.Equal("connect 127.0.0.1:5555", adb.Commands[0]);
+        Assert.Equal("-s 127.0.0.1:5555 wait-for-device", adb.Commands[1]);
+        Assert.Equal("-s 127.0.0.1:5555 shell getprop sys.boot_completed", adb.Commands[2]);
+        Assert.EndsWith("-p com.example.game", adb.Commands[4]);
+        Assert.Equal("-s 127.0.0.1:5555 shell am start -n com.example.game/.Main", adb.Commands[5]);
+        Assert.EndsWith("shell dumpsys window", adb.Commands[6]);
+    }
+
+    [Fact]
     public void Validate_RejectsInvalidFailurePattern()
     {
         var error = CustomScriptService.Validate(new CustomProjectDefinition

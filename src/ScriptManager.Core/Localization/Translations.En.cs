@@ -85,7 +85,7 @@ internal static partial class Translations
         ["Scripts_QueueInstanceTooltip"] = "Instance to run: one saved in the app. Default runs the instance the app is set to auto-run",
         ["Scripts_QueueBetterGiProfileTooltip"] = "BetterGI One-Dragon profile to run (from User/OneDragon). Default runs BetterGI's active profile",
         ["Scripts_ResolutionTooltip"] = "Resize game window before running the task",
-        ["Scripts_SessionModeTooltip"] = "Where to run the task. Open UI always uses the main desktop.",
+        ["Scripts_SessionModeTooltip"] = "Where to run tasks. Open script defaults to the main desktop.",
         ["Scripts_DesktopSessionSingle"] = "PC Client (not emulator, single choice)",
         ["Scripts_PcClientMainDesktop"] = "PC Client · Main Desktop",
         ["Scripts_PcClientChildSession"] = "PC Client · Child Session",
@@ -229,6 +229,20 @@ internal static partial class Translations
         ["Custom_CompletionPlaceholder"] = "Optional regular expression",
         ["Custom_PickScript"] = "Choose a script to run",
         ["Custom_PickWorkingDir"] = "Choose the working directory",
+        ["Custom_LaunchGame"] = "Start the game before the script",
+        ["Custom_LaunchHint"] = "Applies to tasks, queues and schedules. Open Script skips this step. Waits up to 120 seconds for the game window or foreground Android app.",
+        ["Custom_GameArgs"] = "Game arguments (optional)",
+        ["Custom_AndroidPackage"] = "Android game package",
+        ["Startup_Settings"] = "Startup settings",
+        ["Startup_Path"] = "Game executable",
+        ["Startup_Process"] = "Window process (optional)",
+        ["Startup_Timeout"] = "Timed out waiting for game window",
+        ["Startup_Lost"] = "Game window lost during delay",
+        ["Custom_Delay"] = "Delay after detection (seconds)",
+        ["Custom_GameExeRequired"] = "Select a valid game .exe file.",
+        ["Custom_PackageRequired"] = "Enter a valid Android package such as com.example.game.",
+        ["Custom_AdbMissing"] = "ADB or the device address is missing. Refresh the emulator list.",
+        ["Custom_AndroidTimeout"] = "Timed out waiting for Android to boot.",
         ["Custom_PickGame"] = "Choose the game's program",
         ["Custom_Edit"] = "Edit",
         ["Custom_EditTooltip"] = "Change this custom script's settings",
@@ -277,7 +291,8 @@ internal static partial class Translations
         ["Scripts_MissingTask"] = "Unavailable · {0}. Select another task or instance.",
         ["Scripts_TaskTarget"] = "Task target",
         ["Scripts_TaskLabel"] = "Task / instance",
-        ["Scripts_RunAlone"] = "Open UI",
+        ["Scripts_OpenChild"] = "Open in child session",
+        ["Scripts_RunAlone"] = "Open script",
         ["Scripts_RunAloneTip"] = "Open {0} ({1}) without starting a task",
         ["Scripts_RunTasks"] = "Run task",
         ["Scripts_RunTasksTip"] = "Run task · {0} · {1} · {2}",
@@ -304,6 +319,8 @@ internal static partial class Translations
         ["Queue_StartTip"] = "Run the projects in the queue in list order",
         ["Queue_ViewChildSession"] = "View Child Session",
         ["Queue_ViewChildSessionTip"] = "Show the Child Session preview window, where the projects run",
+        ["Queue_ScriptsOnly"] = "Scripts only",
+        ["Queue_ScriptsOnlyTip"] = "Open multiple scripts. Tasks, queues and plans are paused until you leave this mode and close the scripts.",
         ["Queue_StartBtn"] = "Start Queue",
         ["Queue_Idle"] = "Queue idle",
         ["Queue_EmptyHint"] = "Turn on “In queue” for a project",

@@ -160,7 +160,7 @@ public partial class ScriptsViewModel : ViewModelBase
 
     public Func<ScriptItemViewModel, Task>? CheckUpdateHandler { get; set; }
     public Func<ScriptItemViewModel, Task<InstallResult>>? InstallOrUpdateHandler { get; set; }
-    public Func<ScriptItemViewModel, Task>? StartScriptHandler { get; set; }
+    public Func<ScriptItemViewModel, ExecutionSessionMode, Task>? StartScriptHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? RunTasksHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? StopScriptHandler { get; set; }
     public Func<Task>? RefreshEmulatorsHandler { get; set; }
@@ -392,6 +392,11 @@ public partial class ScriptsViewModel : ViewModelBase
     private ScriptItemViewModel AttachItem(ScriptItemViewModel item)
     {
         item.RefreshEmulatorsHandler = RefreshEmulatorsAsync;
+        item.Startup.PropertyChanged += async (_, _) =>
+        {
+            SaveStartupSettings(item);
+            await _stateStore.SaveAsync(_appState);
+        };
         item.SyncEmulatorInstances(_knownEmulators);
         item.TargetSelectionChanged += async () => await SaveScriptStateAsync(item);
         item.PropertyChanged += async (_, e) =>
@@ -885,11 +890,20 @@ public partial class ScriptsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task BrowseGameAsync(ScriptItemViewModel? item)
+    {
+        if (item is not { CanEditRunSettings: true } || PickFileHandler is null) return;
+        var path = await PickFileHandler(Loc.Get("Custom_PickGame"), ExecutablePatterns);
+        if (item.CanEditRunSettings && !string.IsNullOrWhiteSpace(path))
+            item.Startup.Executable = path;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task StartScriptAsync(ScriptItemViewModel? item)
     {
         if (item is not null && StartScriptHandler is not null)
         {
-            await StartScriptHandler(item);
+            await StartScriptHandler(item, item.OpenUiSessionMode);
         }
     }
 
@@ -903,7 +917,7 @@ public partial class ScriptsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task StopScriptAsync(ScriptItemViewModel? item)
     {
         if (item is not null && StopScriptHandler is not null)
@@ -1066,8 +1080,21 @@ public partial class ScriptsViewModel : ViewModelBase
         }
     }
 
+    private void SaveStartupSettings(ScriptItemViewModel item)
+    {
+        var settings = item.Startup.Snapshot();
+        if (item.IsCustom)
+        {
+            var custom = _appState.CustomProjects.FirstOrDefault(p => p.Id.Equals(item.Id, StringComparison.OrdinalIgnoreCase));
+            if (custom is not null) custom.GameLaunch = settings;
+        }
+        else
+            GetOrCreateState(item.Id).GameLaunch = settings;
+    }
+
     public async Task SaveScriptStateAsync(ScriptItemViewModel item)
     {
+        SaveStartupSettings(item);
         var state = GetOrCreateState(item.Id);
         state.InstalledVersion = item.InstalledVersion;
         state.InstalledAtUtc = DateTimeOffset.UtcNow;
