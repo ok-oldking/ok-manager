@@ -97,21 +97,21 @@ sealed class Program
             acquireTimeout = TimeSpan.FromSeconds(5);
         }
 
-        // Enforce a single running instance per user across sessions (including sleep/wake & manual launches).
+        if (!WorkflowCommand.TryParse(args, out var request))
+        {
+            Console.Error.WriteLine("Expected --run-queue or --run-plan <name>.");
+            return 2;
+        }
         using var singleInstance = SingleInstanceGuard.TryAcquire(acquireTimeout);
         if (singleInstance is null)
         {
-            if (!isAutoStart && !isWake)
-            {
-                var runQueue = args.Any(a => string.Equals(a, "--run-queue", StringComparison.OrdinalIgnoreCase));
-                var command = runQueue
-                    ? SingleInstanceGuard.ActivateAndRunQueueCommand
-                    : SingleInstanceGuard.ActivateCommand;
-                SingleInstanceGuard.NotifyExistingInstance(command);
-            }
-            return 0;
+            if (isAutoStart || isWake) return 0;
+            return SingleInstanceGuard.NotifyExistingInstance(request.ToPipe(), TimeSpan.FromSeconds(10)) ? 0 : 1;
         }
 
+        App.StartupRequest = request;
+        App.Inbox = new WorkflowInbox();
+        singleInstance.StartListening(App.Inbox.Receive);
         AppUpdateService.CleanupAfterUpdate(AppContext.BaseDirectory);
         StartupPreload.Start();
 

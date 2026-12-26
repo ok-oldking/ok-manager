@@ -18,10 +18,36 @@
 
 </div>
 
+## 任务计划
+
+- **单独运行**：在「项目管理」选择任务、账号和运行位置，直接运行。多步骤队列统一放在「任务计划」。
+- **编排流程**：底部「添加任务」选择软件后新建一组；组内「添加任务」追加并行任务。同一软件可重复添加，每项独立选择实例、账号和位置。展开任务可设置超时和重试。
+- **拖动排序**：拖组标题移动整组。拖单项到蓝线处可换组或排序，拖到组间绿线处可拆成新组。组间顺序执行，同一项目或运行位置冲突时排队。
+- **添加操作**：在组间插入等待、通知或调用其他计划。任务失败会继续后续步骤，但计划仍记为失败。退出和电源操作仅在主计划末尾、执行成功且无其他计划运行时进入倒计时。
+- **触发条件**：默认仅手动，也可选择每次启动、每日首次启动、定时或系统空闲。每日首次启动按设置中的每日重置时间计算；定时与空闲触发需要管家保持运行。旧执行队列不会自动导入。
+
+### 命令行运行计划
+
+点击左侧计划卡片右上角的空心星标即可设为默认计划，黄色实心星标表示当前默认项。只有一个计划时自动选中；多个计划未指定默认项或删除默认项时，自动使用列表第一项。手动选择会保存，复制计划不会改变默认项。
+
+```powershell
+.\ScriptManager.App.exe --run-queue
+.\ScriptManager.App.exe --run-plan "游戏日常"
+```
+
+第一条运行默认计划，第二条按名称运行指定计划（不区分大小写）。即使设为「仅手动」也可调用；管家已运行时会转发给已有实例。没有默认项、名称不存在或重名时会记录提示，不会改跑其他计划。转发成功表示请求已接收，不代表计划已执行成功。旧版队列用户请先创建对应计划并指定为默认。
+
+<details><summary>查看任务编排示例</summary>
+
+![并行任务、等待与下一组任务](docs/images/workflows/workflow.png)
+
+</details>
+
+
 ## 它能帮你做什么
 
 - **一处管理所有脚本**：不用到处找下载页，在软件里选好游戏就能安装、更新和启动。
-- **一键清日常**：把多个游戏排进队列，点一次「开始队列」，依次自动完成；默认保留勾选，可当天重复执行。任务计划可以选择每天成功一次或每次都执行。
+- **一键清日常**：在「任务计划」中安排多个游戏，点击「运行」即可按组执行。
 - **不占用你的桌面**：支持的项目可以在 Windows 子会话（相当于本机的另一个独立桌面）里运行，你可以继续用电脑做别的事。
 - **支持安卓模拟器**：自动识别 MuMu 和雷电模拟器，MAA 可以按顺序在多个模拟器实例上运行。
 - **跑得怎么样一看便知**：运行后生成带截图的报告（可在设置中开关），标出画面卡住、日志停滞和报错的地方。
@@ -38,7 +64,6 @@
 | <img src="scripts/icons/ok-end-field.png" width="40" alt=""> | 明日方舟：终末地 | [OK-EndField](https://github.com/AliceJump/ok-end-field) | <img src="scripts/icons/maaend.png" width="40" alt=""> | 明日方舟：终末地 | [MaaEnd](https://maaend.com/) |
 | <img src="scripts/icons/ok-nte.png" width="40" alt=""> | 异环 | [OK-NTE](https://github.com/BnanZ0/ok-nte) | <img src="scripts/icons/ok-duet-night-abyss.png" width="40" alt=""> | 二重螺旋 | [OK-DNA](https://github.com/BnanZ0/ok-duet-night-abyss) |
 | <img src="scripts/icons/ok-gf2.png" width="40" alt=""> | 少女前线2：追放 | [OK-GF2](https://github.com/ok-oldking/ok-gf2) | <img src="scripts/icons/ok-ap.png" width="40" alt=""> | 蓝色星原：旅谣 | [OK-AP](https://github.com/longer-sausage/ok-ap) |
-| <img src="scripts/icons/azurpilot.png" width="40" alt=""> | 碧蓝航线 | [AzurPilot](https://github.com/wess09/AzurPilot) | | | |
 | <img src="scripts/icons/ok-bd2.png" width="40" alt=""> | 棕色尘埃2 | [OK-BD2](https://github.com/GodRaymond233/ok-bd2) | <img src="scripts/icons/ok-kes.png" width="40" alt=""> | 卡厄思梦境 | [OK-KES](https://github.com/baoxin1100/ok-kes) |
 | <img src="scripts/icons/ok-star-resonance.png" width="40" alt=""> | 星痕共鸣 | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) | <img src="scripts/icons/ok-onmyoji.png" width="40" alt=""> | 阴阳师 | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 | <img src="scripts/icons/whimbox.png" width="40" alt=""> | 无限暖暖 | [奇想盒](https://nikkigallery.vip/whimbox/) | <img src="scripts/icons/maa-punish.png" width="40" alt=""> | 战双帕弥什 | [MAA_Punish](https://github.com/overflow65537/MAA_Punish) |
@@ -48,7 +73,7 @@
 | <img src="scripts/icons/ok-sp-xicheng-z.png" width="40" alt=""> | 白银之城 | [ok-sp（Xicheng-Z）](https://github.com/Xicheng-Z/ok-sp) | <img src="scripts/icons/ok-spa.png" width="40" alt=""> | 白银之城 | [ok-spa（yiboTvT）](https://github.com/yiboTvT/ok-spa) |
 | ➕ | 任意游戏 | [自定义脚本](docs/getting-started.md#添加自定义脚本) | | | |
 
-除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS、AzurPilot 与 BAAH 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
+除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS 与 BAAH 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
 
 列表里没有你的脚本？可以[添加自定义脚本](#添加自定义脚本)。
 
@@ -73,11 +98,11 @@ GitHub 下载慢时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?
 2. **选择来源**：选择 GitHub 或 Mirror酱，自动下载并安装。如果项目提供百度网盘或夸克网盘链接，也可以在浏览器中下载安装包，安装后选择「使用本地已有安装」。
 3. 点击「**打开界面**」完成项目的首次设置。将鼠标悬停在按钮上可确认打开位置。
 4. 选择任务或实例（如有）和运行位置，点击「**运行任务**」即可单独测试，无需加入队列。
-5. 为需要一起执行的项目开启「**加入队列**」，点击「**开始队列**」，剩下的交给它。
+5. 在「**任务计划**」新建计划，点击「**添加任务**」选择项目，再点击「**运行**」。
 
 ### 添加自定义脚本
 
-在「项目管理」页点击「添加项目」→「自定义脚本…」，选择你自己的 `.exe`、`.bat`、`.cmd`、`.ps1` 或 `.py`（也可以是快捷方式），通常直接点「添加」即可。自定义脚本和内置项目一样可以加入队列、在子会话中运行并生成运行报告；移除时不会删除你的文件。详见[添加自定义脚本](docs/getting-started.md#添加自定义脚本)。
+在「项目管理」页点击「添加项目」→「自定义脚本…」，选择你自己的 `.exe`、`.bat`、`.cmd`、`.ps1` 或 `.py`（也可以是快捷方式），通常直接点「添加」即可。自定义脚本和内置项目一样可以添加到计划、在子会话中运行并生成运行报告；移除时不会删除你的文件。详见[添加自定义脚本](docs/getting-started.md#添加自定义脚本)。
 
 ### 在子会话中运行
 
@@ -89,14 +114,14 @@ GitHub 下载慢时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?
 
 ### 每天自动运行
 
-在「任务计划」页设置每天运行的时间、唤醒电脑和队列完成后关机等，详见[任务计划](docs/queue.md#任务计划)。
+在「任务计划」中选择「定时」并设置时间，保持管家运行。如需完成后关机，点击「添加操作」选择「关机」。
 
 ## 文档
 
 | 页面 | 内容 |
 |---|---|
 | [下载与安装](docs/getting-started.md) | 系统要求、安装、快速上手、添加自定义脚本 |
-| [队列与运行位置](docs/queue.md) | 执行队列、运行位置、运行超时、任务计划、模拟器、运行报告 |
+| [队列与运行位置](docs/queue.md) | 执行队列、运行位置、运行超时、定时计划、模拟器、运行报告 |
 | [子会话](docs/child-session.md) | 第一次连接、登录密码、预览与游戏鼠标、显卡设置 |
 | [常见问题](docs/faq.md) | 下载更新、队列不执行或卡住、子会话连接失败、反馈问题 |
 
@@ -117,7 +142,7 @@ GitHub 下载慢时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?
 </details>
 
 <details>
-<summary><b>加入队列后只打开了界面，不执行任务？</b></summary>
+<summary><b>加入计划后只打开了界面，不执行任务？</b></summary>
 
 - 先单独启动一次项目，在它自己的界面里完成首次设置。
 - MaaEnd、MaaFgo 等基于 MXU 界面的项目：确认「启动后自动执行」的实例（没有设置时为第一个实例）里勾选了要执行的任务。
@@ -128,7 +153,7 @@ GitHub 下载慢时，可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?
 <details>
 <summary><b>项目卡住了，队列不往下走？</b></summary>
 
-在项目卡片底部的超时下拉框中设置运行超时（默认 1 小时）。超时后该项目会被结束并记为失败，队列继续执行后面的项目。
+在计划中展开对应任务，设置运行超时。超时后该项目会被结束并记为失败，队列继续执行后面的项目。
 
 </details>
 
