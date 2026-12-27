@@ -9,6 +9,12 @@ Click "Start Queue" to run the queued projects in card order. Selections persist
 - **In queue** controls the manual queue. Task plans keep their own project selections. With the switch off, you can still choose tasks and targets. Changes save automatically.
 - Queued projects always stay at the top of the list; drag cards to reorder them within their group.
 
+### MaaNikki (Infinity Nikki)
+
+Open MaaNikki and save your PC game window and task settings first. The main desktop is the default. You can also select a child session. The queue starts the selected MXU instance and exits after its tasks finish. To open the UI for configuration only, disable automatic execution on launch in MaaNikki. Existing custom projects still work. Avoid queuing both entries. OK-Manager reads MaaNikki.exe output as UTF-8 when the encoding field is blank.
+
+Enable **Update before run** on the built-in MaaNikki card for update checks before tasks. You can link an existing installation to the built-in project. Custom scripts do not receive automatic updates. If Windows prompts for elevation when launching the script, run OK-Manager as administrator to capture script output on the main desktop.
+
 ### March 7th Assistant
 
 Use **Open UI** to complete first-run setup. Open the task dropdown on the project card to load the tasks supported by your installed version and connection mode through the [March 7th Assistant CLI](https://github.com/moesnow/March7thAssistant/blob/main/assets/docs/Agent.md). Choose the default full run or an individual task such as Daily Training. Manual and queued runs share your selection.
