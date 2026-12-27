@@ -31,6 +31,12 @@ If a selected task becomes unavailable, OK-Manager keeps your selection and asks
 | Child Session | Runs on a separate desktop on the same PC, so you can keep using yours; see [Child Session](child-session.md) |
 | Emulator | Runs on a MuMu Player or LDPlayer instance; MAA can run on several ticked instances in turn; see [Android emulators](#android-emulators) |
 
+### Script or game exit
+
+Standalone tasks, queues and plans clean up games in the task's process tree after the script exits. Existing external games are left alone. When a game exits, the script has 15 seconds to finish or restart it before the task fails. A manual stop cancels remaining tasks. Opening the UI does not enable this behavior. OK-WW, OK-AP and OK-NTE get up to 30 seconds to exit after the final framework success marker unless a completion rule is configured.
+
+MAA and ALAS monitor game packages on the selected emulator. A failed ADB query does not count as a game exit. When keeping the emulator open, only a game newly observed during this task can be closed.
+
 ### Run timeout
 
 Click the down arrow beside **Run task** and choose a timeout on the left (1 hour by default, from 15 minutes up to 12 hours or no timeout). On timeout the project's process tree is terminated, the project is marked failed and skipped, and the queue moves on, so one stuck project cannot block the rest.

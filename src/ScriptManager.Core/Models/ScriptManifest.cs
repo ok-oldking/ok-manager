@@ -311,6 +311,27 @@ public sealed class ScriptManifest
     /// </summary>
     public GameWindowSpec? GameWindow { get; set; }
 
+    [JsonIgnore]
+    public bool ManageQueueGame { get; private set; }
+
+    [JsonIgnore]
+    public string[]? QueueGameCandidates { get; private set; }
+
+    // A prepared manifest can still be the shared catalog instance.
+    public ScriptManifest ForDesktopQueue(string[]? gameCandidates = null)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.ManageQueueGame = true;
+        run.QueueGameCandidates = gameCandidates;
+        if (run.IsOkScript && run.Id is ("okww" or "ok-ap" or "ok-nte") &&
+            string.IsNullOrWhiteSpace(run.CompletionLogPattern))
+        {
+            run.CompletionLogPattern = "TaskExecutor:Successfully Executed Task, Exiting Game and App!";
+            run.QueueCompletionGraceSeconds = 30;
+        }
+        return run;
+    }
+
     /// <summary>
     /// Environment variables set for the program, e.g. { "PYTHONIOENCODING": "utf-8" } so a Python
     /// program writes UTF-8 to the redirected console instead of the system code page.

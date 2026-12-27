@@ -1057,6 +1057,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
         var single = only is not null;
+        var catalogGames = new Lazy<string[]>(() => ManifestService.LoadAll().Manifests
+            .Select(m => m.GameWindow?.Process).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         var scheduledIds = flows?.SelectMany(flow => flow.Projects).Select(p => p.Id)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var parallel = single || flows is not null ? QueueEnvironment.None : AppState.Scheduling.ActiveParallelEnvironments;
@@ -1407,7 +1409,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                                         headless: mode != ExecutionSessionMode.ChildSession);
                                 prepared = await _runAdapters.PrepareAsync(
                                     runManifest, script.InstallDirectory, target, targetArguments, isQueueRun: true, _logHub, scriptCt);
-                                result = await _coordinator.RunAsync(prepared.Manifest, mode, prepared.ArgumentsOverride, scriptCt, GetTimeoutError);
+                                var detectGame = script.IsCustom && string.IsNullOrWhiteSpace(prepared.Manifest.GameWindow?.Process);
+                                var desktopRun = prepared.Manifest.ForDesktopQueue(detectGame ? catalogGames.Value : null);
+                                result = await _coordinator.RunAsync(desktopRun, mode, prepared.ArgumentsOverride, scriptCt, GetTimeoutError);
                             }
                             catch (OperationCanceledException) when (scriptCt.IsCancellationRequested)
                             {
@@ -1878,6 +1882,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         var label = $"{instance.BrandName} #{instance.Index}";
         PreparedScriptRun? prepared = null;
+        EmulatorGameWatch? gameWatch = null;
 
         try
         {
@@ -1899,11 +1904,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 QueueVm.QueueStatusText = Loc.Format("Main_QueueStatusExecuting", script.Name, stepPrefix, taskText, label);
 
             var liveTarget = ExecutionTarget.Emulator(current);
+            gameWatch = await EmulatorGameWatch.CreateAsync(runManifest, current,
+                    message => _logHub.LogInfo(script.Id, message, "模拟器"), ct);
             prepared = await _runAdapters.PrepareAsync(
                 runManifest, script.InstallDirectory, liveTarget, arguments, isQueueRun: true, _logHub, ct);
 
             return await _coordinator.RunAsync(
-                prepared.Manifest, ExecutionSessionMode.MainDesktop, prepared.ArgumentsOverride, ct, getTimeoutError);
+                prepared.Manifest, ExecutionSessionMode.MainDesktop, prepared.ArgumentsOverride, ct, getTimeoutError, gameWatch);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -1923,6 +1930,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 script.StatusMessage = Loc.Format("Main_QueueStoppingEmulator", stepPrefix, label);
                 await StopQueueEmulatorAsync(owned, script.Id);
             }
+            else if (gameWatch is not null)
+                await gameWatch.CloseGameAsync();
         }
     }
 

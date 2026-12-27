@@ -144,6 +144,8 @@ public sealed class ChildSessionPipeHost : IDisposable
             {
                 Type = AgentMessageType.StartScript,
                 ScriptId = manifest.Id,
+                ManageQueueGame = manifest.ManageQueueGame,
+                QueueGameCandidates = manifest.QueueGameCandidates,
                 Executable = executablePath,
                 Arguments = arguments,
                 WorkingDirectory = workingDirectory,
@@ -387,7 +389,7 @@ public sealed class ChildSessionPipeHost : IDisposable
             {
                 if (_pendingRuns.TryRemove(kv.Key, out var tcs))
                 {
-                    tcs.TrySetResult(new ScriptRunResult(kv.Key, -1, WasCancelled: true, ErrorMessage: "Child Session agent disconnected."));
+                    tcs.TrySetResult(new ScriptRunResult(kv.Key, -1, WasCancelled: ct.IsCancellationRequested, ErrorMessage: "Child Session agent disconnected."));
                 }
             }
 

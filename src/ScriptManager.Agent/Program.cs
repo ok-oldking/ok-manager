@@ -414,16 +414,18 @@ internal static class Program
 
             using var reg = managed.Cts.Token.Register(() => managed.TerminateTree());
 
-            // Watch the run from the start: a script may close the game before it exits and leave
-            // the game's launcher open, which is then only known as the game from earlier snapshots.
-            var gameTracker = new GameProcessTracker(request.GameProcess, request.WorkingDirectory);
             using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(managed.Cts.Token);
-            if (managed.Job is { } watchedJob)
-                _ = gameTracker.Watch(watchedJob, watchCts.Token);
-
+            string? gameError;
             try
             {
-                var exit = process.WaitForProcessExitOnlyAsync(managed.Cts.Token);
+                var tracker = new GameProcessTracker(request.GameProcess,
+                    workingDir, gameCandidates: request.QueueGameCandidates);
+                var exit = ScriptProcessWait.WaitAsync(process, managed.Job, tracker, request.ManageQueueGame,
+                    message => _ = send(new AgentMessage
+                    {
+                        Type = AgentMessageType.Log, ScriptId = scriptId, LogLevel = LogLevelKind.Info,
+                        LogSource = "ChildAgent", Message = message
+                    }), managed.Cts.Token);
                 if (startup is not null && await Task.WhenAny(exit, Task.Delay(MaaEndStartup.Deadline, watchCts.Token))
                         .ConfigureAwait(false) != exit && !process.HasExited)
                 {
@@ -451,24 +453,7 @@ internal static class Program
                         }
                     }
                 }
-                await exit.ConfigureAwait(false);
-
-                if (managed.Job is { ActiveProcessCount: > 0 } job)
-                {
-                    var leftRunning = await job.WaitForScriptProcessesExitAsync(
-                        gameTracker,
-                        waiting => _ = send(new AgentMessage
-                        {
-                            Type = AgentMessageType.Log,
-                            ScriptId = scriptId,
-                            LogLevel = LogLevelKind.Info,
-                            LogSource = "ChildAgent",
-                            Message = $"仍在等待脚本进程退出：{ProcessJobExtensions.DescribeProcesses(waiting)}"
-                        }),
-                        managed.Cts.Token).ConfigureAwait(false);
-                    if (leftRunning.Count > 0)
-                        job.KeepProcessesOnClose(); // the script left the game or a background service (adb) running
-                }
+                gameError = await exit.ConfigureAwait(false);
 
                 var drained = await process.DrainOutputAndCancelAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
                 if (!drained)
@@ -505,7 +490,8 @@ internal static class Program
             {
                 Type = AgentMessageType.ScriptExited,
                 ScriptId = scriptId,
-                ExitCode = process.ExitCode,
+                ExitCode = gameError is null ? process.ExitCode : -1,
+                Message = gameError,
                 WasCancelled = false
             };
         }

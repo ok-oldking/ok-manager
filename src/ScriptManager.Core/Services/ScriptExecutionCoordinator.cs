@@ -31,7 +31,8 @@ public sealed class ScriptExecutionCoordinator
         ExecutionSessionMode mode,
         string? argumentsOverride = null,
         CancellationToken cancellationToken = default,
-        Func<string?>? getTimeoutError = null)
+        Func<string?>? getTimeoutError = null,
+        EmulatorGameWatch? emulatorGame = null)
     {
         if (mode == ExecutionSessionMode.ChildSession && !manifest.SupportsChildSession)
         {
@@ -53,7 +54,9 @@ public sealed class ScriptExecutionCoordinator
         ScriptRunResult result;
         try
         {
-            result = await runner.RunAsync(manifest, argumentsOverride, completion?.Token ?? cancellationToken, monitor?.Capture).ConfigureAwait(false);
+            Task<ScriptRunResult> Run(CancellationToken ct) => runner.RunAsync(manifest, argumentsOverride, ct, monitor?.Capture);
+            var token = completion?.Token ?? cancellationToken;
+            result = await (emulatorGame is null ? Run(token) : emulatorGame.RunAsync(Run, token)).ConfigureAwait(false);
         }
         catch
         {
