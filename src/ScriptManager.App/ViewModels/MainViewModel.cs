@@ -59,7 +59,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isAutoRunCheckActive;
     private KeepAwakeHold? _queueKeepAwake;
     private KeepAwakeHold? _preRunKeepAwake;
-    private bool _isScheduleCheckActive;
+    private readonly ScheduledQueueHandoff _scheduleHandoff;
     private Action<IReadOnlyList<PlanFlow>, DateTime, string>? _appendPlans;
     private readonly List<RunHistoryEntry> _pendingQueueHistory = [];
     private IReadOnlyList<RunHistoryEntry> _history = [];
@@ -89,6 +89,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public MainViewModel()
     {
+        _scheduleHandoff = new(EvaluateScheduleAsync);
         Paths = new AppPaths();
         ManifestService = new ManifestService(Paths);
         StateStore = new StateStoreService(Paths);
@@ -687,10 +688,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private Task CheckUpdateAsync(ScriptItemViewModel item) => CheckUpdateAsync(item, CancellationToken.None);
 
-    private async Task CheckUpdateAsync(ScriptItemViewModel item, CancellationToken ct)
+    private async Task<bool> CheckUpdateAsync(ScriptItemViewModel item, CancellationToken ct)
     {
         // A custom script is the user's own file: there is nothing to check.
-        if (item.IsCustom) return;
+        if (item.IsCustom) return false;
 
         item.RunState = ScriptRunState.CheckingUpdate;
         item.StatusMessage = Loc.Get("Main_CheckingLatest");
@@ -708,7 +709,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 await ScriptsVm.SaveScriptStateAsync(item);
             }
 
+            ct.ThrowIfCancellationRequested();
             var release = await _releaseService.CheckLatestReleaseAsync(item.Manifest, ct);
+            ct.ThrowIfCancellationRequested();
             item.LatestRelease = release;
             item.RefreshInstallStatus();
             item.RunState = ScriptRunState.Idle;
@@ -717,6 +720,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 : Loc.Format("Main_UpToDateVersion", release.TagName);
             _logHub.LogInfo(item.Id, $"检测到最新版本: {release.TagName} -> {release.AssetName}", "更新检查");
             StatusBarText = $"{item.Name}: {item.StatusMessage}";
+            return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -730,6 +734,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _logHub.LogError(item.Id, $"检查更新失败: {ex.Message}", "更新检查");
             StatusBarText = Loc.Format("Main_CheckUpdateFailedStatus", item.Name);
         }
+        return false;
     }
 
     /// <summary>Set by the main window: shows the install window (main window content disabled) and completes when it closes.</summary>
@@ -771,6 +776,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 dialog?.Report(report);
             });
 
+            using var queueDownloads = dialog is null ? _installerService.ForQueueDownloads() : null;
+            var installer = queueDownloads ?? _installerService;
             string installedVersion;
             if (item.UsesGit)
             {
@@ -797,7 +804,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 item.LatestRelease = release;
                 dialog?.SetStage(Loc.Format("Main_IncrementalUpdatingTo", release.TagName));
                 await _pyAppifyService.UpdateReleaseAsync(item.Manifest, pyApp, release,
-                    _mirrorChyanService, _installerService, progress, ct);
+                    _mirrorChyanService, installer, progress, ct);
                 installedVersion = release.TagName;
             }
             else
@@ -823,7 +830,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 dialog?.SetStage(Loc.Format("Main_PreparingDownload", toInstall.TagName));
                 try
                 {
-                    await _installerService.InstallAsync(installManifest, toInstall, progress, ct);
+                    await installer.InstallAsync(installManifest, toInstall, progress, ct);
                 }
                 catch (HttpRequestException ex) when (!toInstall.IsIncremental
                     && installManifest.Source.Type == DownloadSourceType.MirrorChyan
@@ -835,9 +842,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     item.LatestRelease = release;
                     installManifest = _releaseService.CreateInstallManifest(item.Manifest, release);
                     dialog?.SetDownloadSource(installManifest.Source);
-                    await _installerService.InstallAsync(installManifest, release, progress, ct);
+                    await installer.InstallAsync(installManifest, release, progress, ct);
                 }
-                catch (Exception ex) when (toInstall.IsIncremental && ex is not OperationCanceledException)
+                catch (Exception ex) when (toInstall.IsIncremental && !ct.IsCancellationRequested &&
+                    ex is not (OperationCanceledException or QueueDownloadStalledException))
                 {
                     // As MirrorChyan recommends, fall back to the full package when an incremental update fails.
                     var safeMessage = MirrorChyanService.SanitizeLogMessage(ex.Message);
@@ -846,7 +854,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     item.LatestRelease = release;
                     installManifest = _releaseService.CreateInstallManifest(item.Manifest, release);
                     dialog?.SetDownloadSource(installManifest.Source);
-                    await _installerService.InstallAsync(installManifest, release, progress, ct);
+                    await installer.InstallAsync(installManifest, release, progress, ct);
                 }
                 installedVersion = release.TagName;
             }
@@ -908,9 +916,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     break;
 
                 QueueVm.QueueStatusText = Loc.Format("Main_QueueCheckingUpdate", script.Name);
-                await CheckUpdateAsync(script, ct);
-                if (ct.IsCancellationRequested)
-                    break;
+                // A previous check can leave HasUpdate set. Only a successful check in this queue may install.
+                using (var check = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    check.CancelAfter(InstallerService.QueueNetworkTimeout);
+                    var fresh = await CheckUpdateAsync(script, check.Token);
+                    if (ct.IsCancellationRequested) break;
+                    if (!fresh || check.IsCancellationRequested)
+                    {
+                        if (check.IsCancellationRequested)
+                            _logHub.LogWarning(script.Id, "队列前检查更新超时，已跳过本次更新。", "队列");
+                        if (script.IsInstalled) script.RunState = ScriptRunState.Idle;
+                        continue;
+                    }
+                }
 
                 if (script.HasUpdate)
                 {
@@ -922,11 +941,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         if (script.IsInstalled)
                             script.RunState = ScriptRunState.Idle;
                     }
-                }
-                else if (script.RunState == ScriptRunState.Error && script.IsInstalled)
-                {
-                    // Check failed (e.g. network hiccup): still run the installed version in the queue.
-                    script.RunState = ScriptRunState.Idle;
                 }
             }
         }
@@ -1622,7 +1636,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         await done;
                     }
                 }
-                finally { _appendPlans = null; }
+                finally
+                {
+                    if (scheduledSlot.HasValue) _scheduleHandoff.BeginClosing();
+                    _appendPlans = null;
+                }
             }
 
             if (flows is not null)
@@ -1719,9 +1737,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             // A live edit can remove a project that was going to reuse an emulator.
             foreach (var owned in ownedEmulators.RemainingForShutdown)
                 await StopQueueEmulatorAsync(owned, EmulatorManagerService.LogScriptId);
+            Exception? disconnectError = null;
             if (usedChildSession && !HasOpenChildScripts && !_pipeHost.HasRunningScripts)
             {
-                await DisconnectChildSessionAsync();
+                try { await DisconnectChildSessionAsync(); }
+                catch (Exception ex) when (scheduledSlot.HasValue) { disconnectError = ex; }
             }
 
             // A cancelled login skips the remaining child targets, while unrelated
@@ -1754,6 +1774,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
             _queueCts?.Dispose();
             _queueCts = null;
+
+            if (scheduledSlot.HasValue)
+            {
+                // Recheck the current minute with the old results still visible in pending history.
+                _ = _scheduleHandoff.FinishAsync(wasCancelled || disconnectError != null);
+                if (disconnectError != null)
+                {
+                    _pendingQueueHistory.Remove(liveEntry);
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(disconnectError);
+                }
+            }
 
             var scheduling = AppState.Scheduling;
             var finalRun = GroupSchedulePlanner.AllowPower(AppState, scheduledSlot, DateTime.Now);
@@ -2495,7 +2526,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         var mode = AppState.QueueStartMode;
         if (mode == QueueAutoRunMode.Scheduled)
-            return EvaluateScheduleAsync();
+            return _scheduleHandoff.PollAsync();
 
         ReleasePreRunKeepAwake();
         return mode == QueueAutoRunMode.Never ? Task.CompletedTask : EvaluateAutoRunAsync(mode);
@@ -2515,7 +2546,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task EvaluateAutoRunAsync(QueueAutoRunMode mode)
     {
-        if (_disposed || _isAutoRunCheckActive || _isScheduleCheckActive) return;
+        if (_disposed || _isAutoRunCheckActive || _scheduleHandoff.IsEvaluating) return;
         _isAutoRunCheckActive = true;
         try
         {
@@ -2561,10 +2592,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// Starts the queue at the scheduled times, and keeps the PC awake for a run that is about to start
     /// (after a wake timer, Windows otherwise goes back to sleep within minutes).
     /// </summary>
-    private async Task EvaluateScheduleAsync()
+    private async Task EvaluateScheduleAsync(bool stopped)
     {
-        if (_disposed || _isScheduleCheckActive || _isAutoRunCheckActive) return;
-        _isScheduleCheckActive = true;
+        if (_disposed || _isAutoRunCheckActive || AppState.QueueStartMode != QueueAutoRunMode.Scheduled) return;
         try
         {
             var s = AppState.Scheduling;
@@ -2586,7 +2616,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             var flows = batch.BuildFlows(completed.Contains, known.Contains);
             var skippedCompleted = flows.Count == 0 && batch.SelectProjects(_ => false).Overlaps(completed);
             batch.MarkFired();
-            if (flows.Count == 0 || QueueVm.ScriptsOnly || QueueVm.IsStopping || QueueVm.IsSingleRunActive ||
+            if (flows.Count == 0 || QueueVm.ScriptsOnly || stopped || QueueVm.IsStopping || QueueVm.IsSingleRunActive ||
                 (_appendPlans is null && (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))))
             {
                 await StateStore.SaveAsync(AppState);
@@ -2607,10 +2637,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logHub.LogWarning("system", $"定时运行检查异常: {ex.Message}", Loc.Get("Common_System"));
-        }
-        finally
-        {
-            _isScheduleCheckActive = false;
         }
     }
 
