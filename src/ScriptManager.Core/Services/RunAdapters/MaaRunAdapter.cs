@@ -124,7 +124,8 @@ public sealed class MaaRunAdapter : IScriptRunAdapter
         var guiJsonPath = Path.Combine(configDir, "gui.json");
         var guiNewJsonPath = Path.Combine(configDir, "gui.new.json");
         var activeConfigName = ResolveActiveConfigurationName(guiJsonPath, guiNewJsonPath);
-        var pcClientPath = EnsurePcClientPath(manifest, guiNewJsonPath, activeConfigName, logs);
+        var managed = manifest.CustomGame is { Enabled: true };
+        var pcClientPath = managed ? null : EnsurePcClientPath(manifest, guiNewJsonPath, activeConfigName, logs);
         var canStartPcClient = pcClientPath is not null;
 
         PatchConfigs(
@@ -139,8 +140,8 @@ public sealed class MaaRunAdapter : IScriptRunAdapter
             {
                 set(["ConnectSettings", "Config"], JsonValue.Create(PcConnectConfigValue));
                 set(["StartUpSettings", "StartEmulator"], JsonValue.Create(false));
-                if (canStartPcClient)
-                    set(["StartUpSettings", "StartPcClient"], JsonValue.Create(true));
+                if (managed || canStartPcClient)
+                    set(["StartUpSettings", "StartPcClient"], JsonValue.Create(!managed));
             },
             out var sessions);
 
@@ -148,7 +149,7 @@ public sealed class MaaRunAdapter : IScriptRunAdapter
             manifest.Id,
             $"已为 MAA 切换到 PC 端连接（{target.ShortDisplayName}，方案: {activeConfigName}，完成后自动退出）。",
             LogSource);
-        if (!canStartPcClient)
+        if (!managed && !canStartPcClient)
         {
             logs?.LogWarning(
                 manifest.Id,

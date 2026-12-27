@@ -23,6 +23,14 @@ To rotate or select accounts, choose the local client, add accounts and enable r
 
 If a selected task becomes unavailable, OK-Manager keeps your selection and asks you to choose again. If the list fails to load, check for `m7a.exe` in the installation folder, update March 7th Assistant if needed and reopen the dropdown.
 
+### Startup settings
+
+Expand a project and enable **Start the game before the script**. This applies to tasks, queues and schedules. **Open UI** skips game startup.
+
+- For desktop and child sessions, select the executable and optional arguments. If the launcher opens a separate game process, enter the process name that owns the game window. Some launchers require you to click Play.
+- For emulators, enter the package name installed on the selected device.
+- The manager waits up to 120 seconds for a game window or foreground Android app, then waits another 0–300 seconds as configured. A visible window does not guarantee loading has finished. A timeout or lost window skips the script and lets the queue continue.
+
 ### Run targets
 
 | Run target | What it means |

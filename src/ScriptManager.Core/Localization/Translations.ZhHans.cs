@@ -229,6 +229,20 @@ internal static partial class Translations
         ["Custom_CompletionPlaceholder"] = "可选，正则表达式",
         ["Custom_PickScript"] = "选择要运行的脚本",
         ["Custom_PickWorkingDir"] = "选择工作目录",
+        ["Custom_LaunchGame"] = "由管家先启动游戏",
+        ["Custom_LaunchHint"] = "仅运行任务、队列和计划生效。仅打开界面时跳过此设置。最多等待游戏窗口或模拟器内游戏进入前台 120 秒。",
+        ["Custom_GameArgs"] = "游戏启动参数（可选）",
+        ["Custom_AndroidPackage"] = "安卓游戏包名",
+        ["Startup_Settings"] = "启动设置",
+        ["Startup_Path"] = "游戏程序路径",
+        ["Startup_Process"] = "窗口进程名（可选）",
+        ["Startup_Timeout"] = "等待游戏窗口超时",
+        ["Startup_Lost"] = "延迟结束时未检测到游戏窗口",
+        ["Custom_Delay"] = "检测到游戏后延迟（秒）",
+        ["Custom_GameExeRequired"] = "请选择有效的游戏 .exe 文件。",
+        ["Custom_PackageRequired"] = "请输入有效的安卓游戏包名，例如 com.example.game。",
+        ["Custom_AdbMissing"] = "找不到模拟器的 ADB 程序或设备地址，请刷新模拟器列表。",
+        ["Custom_AndroidTimeout"] = "等待安卓系统启动超时。",
         ["Custom_PickGame"] = "选择游戏程序",
         ["Custom_Edit"] = "编辑",
         ["Custom_EditTooltip"] = "修改此自定义脚本的设置",

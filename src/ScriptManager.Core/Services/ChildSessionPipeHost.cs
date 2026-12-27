@@ -150,6 +150,7 @@ public sealed class ChildSessionPipeHost : IDisposable
                 EnvironmentVariables = environmentVariables is { Count: > 0 }
                     ? new Dictionary<string, string>(environmentVariables, StringComparer.OrdinalIgnoreCase)
                     : null,
+                DesktopGame = manifest.DesktopGame,
                 OutputEncoding = manifest.OutputEncoding,
                 RequiresAdmin = manifest.RequiresAdmin,
                 CaptureDirectory = capture?.FramesDirectory,

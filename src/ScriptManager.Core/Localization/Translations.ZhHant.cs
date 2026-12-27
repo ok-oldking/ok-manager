@@ -229,6 +229,20 @@ internal static partial class Translations
         ["Custom_CompletionPlaceholder"] = "選填，正規表示式",
         ["Custom_PickScript"] = "選擇要執行的腳本",
         ["Custom_PickWorkingDir"] = "選擇工作目錄",
+        ["Custom_LaunchGame"] = "由管家先啟動遊戲",
+        ["Custom_LaunchHint"] = "僅執行任務、佇列和排程生效。僅開啟介面時略過此設定。最多等待遊戲視窗或模擬器內遊戲進入前景 120 秒。",
+        ["Custom_GameArgs"] = "遊戲啟動參數（選填）",
+        ["Custom_AndroidPackage"] = "Android 遊戲套件名稱",
+        ["Startup_Settings"] = "啟動設定",
+        ["Startup_Path"] = "遊戲程式路徑",
+        ["Startup_Process"] = "視窗處理程序名稱（選填）",
+        ["Startup_Timeout"] = "等待遊戲視窗逾時",
+        ["Startup_Lost"] = "延遲結束時未偵測到遊戲視窗",
+        ["Custom_Delay"] = "偵測到遊戲後延遲（秒）",
+        ["Custom_GameExeRequired"] = "請選擇有效的遊戲 .exe 檔案。",
+        ["Custom_PackageRequired"] = "請輸入有效的 Android 遊戲套件名稱，例如 com.example.game。",
+        ["Custom_AdbMissing"] = "找不到模擬器的 ADB 程式或裝置位址，請重新整理模擬器清單。",
+        ["Custom_AndroidTimeout"] = "等待 Android 系統啟動逾時。",
         ["Custom_PickGame"] = "選擇遊戲程式",
         ["Custom_Edit"] = "編輯",
         ["Custom_EditTooltip"] = "修改此自訂腳本的設定",

@@ -290,6 +290,11 @@ internal static class Program
             }).ConfigureAwait(false);
             managed.Cts.Token.ThrowIfCancellationRequested();
             if (!desktopReady) throw new TimeoutException("子会话桌面未就绪或仍处于锁屏状态，请检查子会话。");
+            await using var ownedGame = request.DesktopGame is not null
+                ? new QueueGameScope(new JobObject(), SendChildSessionLog) : null;
+            if (request.DesktopGame is { } game)
+                await CustomGameLauncher.StartDesktopAsync(game, managed.Cts.Token, ownedGame?.Job, new GameWindowSpec { Process = request.GameProcess, Title = request.GameTitle }, SendChildSessionLog).ConfigureAwait(false);
+
             MaaEndStartup? startup = MaaEndStartup.AppliesTo(scriptId, arguments) ? new MaaEndStartup(workingDir) : null;
 
             var psi = new ProcessStartInfo

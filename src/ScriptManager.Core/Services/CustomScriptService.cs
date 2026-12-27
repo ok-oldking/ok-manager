@@ -198,6 +198,7 @@ public static class CustomScriptService
             Source = new DownloadSource { Type = DownloadSourceType.Custom },
             InstallDirectory = Path.GetDirectoryName(scriptPath)!,
             Executable = scriptPath,
+            CustomGame = definition.GameLaunch,
             Arguments = definition.Arguments?.Trim() ?? string.Empty,
             WorkingDirectory = string.IsNullOrWhiteSpace(definition.WorkingDirectory) ? null : Path.GetFullPath(definition.WorkingDirectory),
             QueueCompletionPattern = string.IsNullOrWhiteSpace(definition.CompletionPattern) ? null : definition.CompletionPattern,

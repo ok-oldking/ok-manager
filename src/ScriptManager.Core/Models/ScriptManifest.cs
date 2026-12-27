@@ -298,6 +298,34 @@ public sealed class ScriptManifest
     [JsonIgnore]
     public string? FailureLogPattern { get; set; }
 
+    public ScriptManifest ForTask(CustomGameLaunch? game)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.CustomGame = game;
+        return run;
+    }
+
+    public ScriptManifest WithDesktopGame(CustomGameLaunch game)
+    {
+        var run = (ScriptManifest)MemberwiseClone();
+        run.DesktopGame = game;
+        run.GameWindow = new GameWindowSpec
+        {
+            Process = !string.IsNullOrWhiteSpace(game.WindowProcess) ? game.WindowProcess
+                : !string.IsNullOrWhiteSpace(GameWindow?.Process) ? GameWindow.Process : Path.GetFileName(game.Executable),
+            Title = string.IsNullOrWhiteSpace(game.WindowProcess) ? GameWindow?.Title : null,
+            FitToScreen = GameWindow?.FitToScreen
+        };
+        return run;
+    }
+
+    [JsonIgnore]
+    public CustomGameLaunch? CustomGame { get; set; }
+
+    // Only populated for a prepared desktop run, never when opening the script for configuration.
+    [JsonIgnore]
+    public CustomGameLaunch? DesktopGame { get; set; }
+
     /// <summary>
     /// True when this manifest was prepared for an unattended queue / single-task run (as opposed to opening the
     /// project's GUI manually with the Start button).

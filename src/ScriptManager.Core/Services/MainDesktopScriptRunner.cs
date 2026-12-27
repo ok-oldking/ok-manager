@@ -61,6 +61,13 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
 
         try
         {
+            await using var ownedGame = manifest.DesktopGame is not null
+                ? new QueueGameScope(_jobFactory.CreateKillOnCloseJob(), message => _logs.LogInfo(manifest.Id, message, "运行器"))
+                : null;
+            if (manifest.DesktopGame is { } game)
+                await CustomGameLauncher.StartDesktopAsync(game, active.Cts.Token, ownedGame?.Job, manifest.GameWindow,
+                    message => _logs.LogInfo(manifest.Id, message, "运行器")).ConfigureAwait(false);
+
             var psi = new ProcessStartInfo
             {
                 FileName = exePath,

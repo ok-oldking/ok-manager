@@ -392,6 +392,11 @@ public partial class ScriptsViewModel : ViewModelBase
     private ScriptItemViewModel AttachItem(ScriptItemViewModel item)
     {
         item.RefreshEmulatorsHandler = RefreshEmulatorsAsync;
+        item.Startup.PropertyChanged += async (_, _) =>
+        {
+            SaveStartupSettings(item);
+            await _stateStore.SaveAsync(_appState);
+        };
         item.SyncEmulatorInstances(_knownEmulators);
         item.TargetSelectionChanged += async () => await SaveScriptStateAsync(item);
         item.PropertyChanged += async (_, e) =>
@@ -876,6 +881,15 @@ public partial class ScriptsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task BrowseGameAsync(ScriptItemViewModel? item)
+    {
+        if (item is not { CanEditRunSettings: true } || PickFileHandler is null) return;
+        var path = await PickFileHandler(Loc.Get("Custom_PickGame"), ExecutablePatterns);
+        if (item.CanEditRunSettings && !string.IsNullOrWhiteSpace(path))
+            item.Startup.Executable = path;
+    }
+
+    [RelayCommand]
     private async Task InstallOrUpdateAsync(ScriptItemViewModel? item)
     {
         if (item is not null && InstallOrUpdateHandler is not null)
@@ -1066,8 +1080,21 @@ public partial class ScriptsViewModel : ViewModelBase
         }
     }
 
+    private void SaveStartupSettings(ScriptItemViewModel item)
+    {
+        var settings = item.Startup.Snapshot();
+        if (item.IsCustom)
+        {
+            var custom = _appState.CustomProjects.FirstOrDefault(p => p.Id.Equals(item.Id, StringComparison.OrdinalIgnoreCase));
+            if (custom is not null) custom.GameLaunch = settings;
+        }
+        else
+            GetOrCreateState(item.Id).GameLaunch = settings;
+    }
+
     public async Task SaveScriptStateAsync(ScriptItemViewModel item)
     {
+        SaveStartupSettings(item);
         var state = GetOrCreateState(item.Id);
         state.InstalledVersion = item.InstalledVersion;
         state.InstalledAtUtc = DateTimeOffset.UtcNow;

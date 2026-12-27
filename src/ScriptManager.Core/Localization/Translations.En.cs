@@ -229,6 +229,20 @@ internal static partial class Translations
         ["Custom_CompletionPlaceholder"] = "Optional regular expression",
         ["Custom_PickScript"] = "Choose a script to run",
         ["Custom_PickWorkingDir"] = "Choose the working directory",
+        ["Custom_LaunchGame"] = "Start the game before the script",
+        ["Custom_LaunchHint"] = "Applies to tasks, queues and schedules. Opening the UI skips this step. Waits up to 120 seconds for the game window or foreground Android app.",
+        ["Custom_GameArgs"] = "Game arguments (optional)",
+        ["Custom_AndroidPackage"] = "Android game package",
+        ["Startup_Settings"] = "Startup settings",
+        ["Startup_Path"] = "Game executable",
+        ["Startup_Process"] = "Window process (optional)",
+        ["Startup_Timeout"] = "Timed out waiting for game window",
+        ["Startup_Lost"] = "Game window lost during delay",
+        ["Custom_Delay"] = "Delay after detection (seconds)",
+        ["Custom_GameExeRequired"] = "Select a valid game .exe file.",
+        ["Custom_PackageRequired"] = "Enter a valid Android package such as com.example.game.",
+        ["Custom_AdbMissing"] = "ADB or the device address is missing. Refresh the emulator list.",
+        ["Custom_AndroidTimeout"] = "Timed out waiting for Android to boot.",
         ["Custom_PickGame"] = "Choose the game's program",
         ["Custom_Edit"] = "Edit",
         ["Custom_EditTooltip"] = "Change this custom script's settings",

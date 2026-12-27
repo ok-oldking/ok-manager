@@ -33,6 +33,33 @@ public sealed class ProjectBarTests : IDisposable
         new(_paths, new ManifestService(_paths), new StateStoreService(_paths), state,
             new QueueViewModel(new PowerCountdownViewModel()));
 
+    [Fact]
+    public async Task StartupSettings_PersistPerProjectAndOnlyApplyToTaskRuns()
+    {
+        var item = new ScriptItemViewModel(_manifest, null, _paths);
+        Assert.Null(item.CreateTaskManifest().CustomGame);
+        item.Startup.Enabled = true;
+        item.Startup.Executable = _paths.ResolveExecutablePath(_manifest);
+        item.Startup.WindowProcess = "Client.exe";
+        item.Startup.DelaySeconds = 9;
+        var list = CreateList(new AppState());
+        await list.SaveScriptStateAsync(item);
+        var saved = new StateStoreService(_paths).Load().Scripts[item.Id];
+        var restored = new ScriptItemViewModel(_manifest, saved, _paths);
+        var task = restored.CreateTaskManifest();
+        Assert.Equal(item.Startup.Snapshot(), task.CustomGame);
+        Assert.Null(_manifest.CustomGame);
+        var desktop = task.WithDesktopGame(task.CustomGame!);
+        Assert.Equal("Client.exe", desktop.GameWindow?.Process);
+        Assert.Null(_manifest.DesktopGame);
+        restored.Startup.Enabled = false;
+        await list.SaveScriptStateAsync(restored);
+        var disabled = new StateStoreService(_paths).Load().Scripts[item.Id];
+        Assert.False(disabled.GameLaunch!.Enabled);
+        Assert.Equal(item.Startup.Executable, disabled.GameLaunch.Executable);
+        Assert.Null(restored.CreateTaskManifest().CustomGame);
+    }
+
     [Theory]
     [InlineData("OK-WW（鸣潮自动化）", "OK-WW", "鸣潮自动化")]
     [InlineData("OK-WW (Wuthering Waves)", "OK-WW", "Wuthering Waves")]

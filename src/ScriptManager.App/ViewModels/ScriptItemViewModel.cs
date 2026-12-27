@@ -117,6 +117,7 @@ public partial class ScriptItemViewModel : ViewModelBase
         GameResolution? childSessionMaxResolution = null)
     {
         Manifest = manifest;
+        Startup = new GameStartupViewModel(manifest, IsCustom ? manifest.CustomGame : state?.GameLaunch);
         _paths = paths;
         _isChildSessionSupportedBySystem = isChildSessionSupportedBySystem;
         _childSessionMaxResolution = childSessionMaxResolution;
@@ -370,6 +371,13 @@ public partial class ScriptItemViewModel : ViewModelBase
     public bool UsesMirrorChyan => Manifest.Source.Type == DownloadSourceType.MirrorChyan;
     public bool IsLocal => Manifest.Source.Type == DownloadSourceType.Local;
     public bool UsesGit => Manifest.Source.Type == DownloadSourceType.GitCheckout;
+    public GameStartupViewModel Startup { get; }
+
+    public ScriptManifest CreateTaskManifest()
+    {
+        return Manifest.ForTask(Startup.Enabled ? Startup.Snapshot() : null);
+    }
+
     /// <summary>A script the user added from their own file: never downloaded, edited from its card.</summary>
     public bool IsCustom => Manifest.Source.Type == DownloadSourceType.Custom;
     public string RemoveButtonText => Loc.Get(IsCustom ? "Custom_Remove" : "Scripts_Uninstall");

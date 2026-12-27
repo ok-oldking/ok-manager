@@ -99,6 +99,7 @@ public sealed class AgentMessage
     public string? Arguments { get; set; }
     public string? WorkingDirectory { get; set; }
     public Dictionary<string, string>? EnvironmentVariables { get; set; }
+    public CustomGameLaunch? DesktopGame { get; set; }
     public string? OutputEncoding { get; set; }
     public bool RequiresAdmin { get; set; }
     public LogLevelKind LogLevel { get; set; } = LogLevelKind.Info;

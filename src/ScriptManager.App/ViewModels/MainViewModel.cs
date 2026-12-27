@@ -1306,7 +1306,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     ? resize is null ? Loc.Format("Main_QueueTaskPart", task.ClassName) : Loc.Format("Main_QueueTaskResizePart", task.ClassName, resize)
                     : (instance ?? (marchTask is null ? null : choice.Label)) is { } label ? Loc.Format("Main_QueueTaskPart", label) : string.Empty;
                 var runManifest = ManifestService.CreateQueueRunManifest(
-                    script.Manifest, marchTask, selectedOkScriptTask: task is not null,
+                    script.CreateTaskManifest(), marchTask, selectedOkScriptTask: task is not null,
                     march7thAccount: script.March7thAccount);
                 BetterGiOneDragonService.PrepareQueueExit(runManifest, script.InstallDirectory, instance, _logHub);
                 // ok-script: run the chosen task in console mode and exit when it is done.
