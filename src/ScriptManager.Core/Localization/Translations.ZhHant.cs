@@ -584,6 +584,10 @@ internal static partial class Translations
         ["Settings_RunReportDesc"] = "執行時定時擷取程式視窗（無介面時略過）與遊戲視窗，結束後產生報告，重點標示畫面卡住、日誌停滯與錯誤。在專案卡片上點擊「執行報告」查看。",
         ["Settings_ScreenshotInterval"] = "截圖間隔",
         ["Settings_StuckThreshold"] = "多久無變化算卡住",
+        ["Settings_Retries"] = "任務失敗自動重試次數",
+        ["Settings_RetryHint"] = "適用於執行任務、佇列和任務計畫。只重試失敗的執行目標，可能重複已完成的步驟。設為 0 關閉。手動停止不會重試。",
+        ["Main_RetryTarget"] = "{0} 失敗，5 秒後重試（{1}/{2}）",
+        ["Reports_Attempt"] = "第 {0} 次嘗試",
         ["Settings_DailyResetTitle"] = "每日重新整理時間",
         ["Settings_DailyResetDesc"] = "依本機時間界定「今日」，用於執行報告按日分組及專案清單顯示今日最近一次執行狀態（預設每天 05:00 重新整理）。",
         ["Settings_GameGpuTitle"] = "遊戲顯示卡",
@@ -694,7 +698,7 @@ internal static partial class Translations
         ["Main_CompletedAllTargets"] = "已完成全部 {0} 個執行目標。",
         ["Main_CompletedExit0"] = "已完成（結束碼 0）。",
         ["Main_ExecFailed"] = "執行失敗。",
-        ["Main_QueueTimeoutMsg"] = "執行超過 {0} 分鐘，已終止並跳過。",
+        ["Main_QueueTimeoutMsg"] = "執行超過 {0} 分鐘，已終止本次嘗試。",
         ["Main_QueueStopped"] = "佇列已停止。",
         ["Main_QueueAllDone"] = "佇列已全部執行完成。",
         ["Main_QueuePartialFailed"] = "佇列執行完成，部分專案失敗。",

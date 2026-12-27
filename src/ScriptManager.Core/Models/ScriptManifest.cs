@@ -317,6 +317,7 @@ public sealed class ScriptManifest
     public ScriptManifest ForTask(CustomGameLaunch? game)
     {
         var run = (ScriptManifest)MemberwiseClone();
+        run.IsQueueRun = true;
         run.CustomGame = game;
         return run;
     }

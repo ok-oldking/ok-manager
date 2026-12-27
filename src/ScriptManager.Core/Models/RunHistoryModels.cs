@@ -42,6 +42,10 @@ public sealed class RunHistoryItem
     public int IssueCount { get; set; }
     public string? ErrorMessage { get; set; }
     public string? ReportPath { get; set; }
+
+    // Only the final target result participates in scheduling and success counts.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<RunHistoryItem>? PreviousAttempts { get; set; }
 }
 
 /// <summary>
@@ -57,4 +61,7 @@ public sealed class RunHistoryEntry
     public RunHistoryOutcome Outcome { get; set; }
     public string Summary { get; set; } = string.Empty;
     public List<RunHistoryItem> Items { get; set; } = new();
+
+    public IEnumerable<RunHistoryItem> ReportItems() =>
+        Items.SelectMany(item => (item.PreviousAttempts ?? []).Append(item));
 }

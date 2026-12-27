@@ -1361,176 +1361,169 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 var scriptCancelled = false;
                 string? lastError = null;
 
-                // Per-project queue timeout: when it fires, scriptCt cancels the active runner (which
-                // terminates the process tree) and the queue moves on to the next project.
-                var timeoutMinutes = script.QueueTimeoutMinutes;
-                using var timeoutCts = timeoutMinutes is { } minutes
-                    ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes))
-                    : new CancellationTokenSource();
-                using var scriptCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-                var scriptCt = scriptCts.Token;
-                string? GetTimeoutError() => timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested
-                    ? timeoutMinutes is { } tm ? Loc.Format("Main_QueueTimeoutMsg", tm) : Loc.Get("Main_ExecFailed")
-                    : null;
-
+                var retries = AppState.TaskRetryCount;
                 for (var tIndex = 0; tIndex < targets.Count; tIndex++)
                 {
-                    if (scriptCt.IsCancellationRequested)
-                    {
-                        // Timeout firing between targets is a failure, not a user stop.
-                        if (GetTimeoutError() is { } betweenTargets)
-                        {
-                            scriptFailed = true;
-                            lastError = betweenTargets;
-                            _logHub.LogWarning(script.Id, lastError, "队列");
-                        }
-                        else
-                        {
-                            scriptCancelled = true;
-                        }
-                        break;
-                    }
-
+                    if (ct.IsCancellationRequested) { scriptCancelled = true; break; }
                     var target = targets[tIndex];
                     var stepPrefix = targets.Count > 1 ? $"[{tIndex + 1}/{targets.Count}] " : string.Empty;
                     var capturedTargetIndex = tIndex;
-                    var targetStartedAt = DateTimeOffset.Now;
 
-                    ScriptRunResult result;
-                    if (target.Kind == ExecutionTargetKind.Desktop)
+                    async Task<RunHistoryItem> ExecuteTargetAsync()
                     {
-                        var mode = target.SessionMode;
-                        if (mode == ExecutionSessionMode.ChildSession && childSessionLoginFailure is not null)
+                        var timeoutMinutes = script.QueueTimeoutMinutes;
+                        using var timeoutCts = timeoutMinutes is { } minutes
+                            ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes))
+                            : new CancellationTokenSource();
+                        using var scriptCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+                        var scriptCt = scriptCts.Token;
+                        string? GetTimeoutError() => timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested
+                            ? timeoutMinutes is { } tm ? Loc.Format("Main_QueueTimeoutMsg", tm) : Loc.Get("Main_ExecFailed")
+                            : null;
+
+                        var targetStartedAt = DateTimeOffset.Now;
+
+                        ScriptRunResult result;
+                        if (target.Kind == ExecutionTargetKind.Desktop)
                         {
-                            result = new ScriptRunResult(script.Id, -1, WasCancelled: false, ErrorMessage: childSessionLoginFailure);
-                        }
-                        else if (mode == ExecutionSessionMode.ChildSession && childSessionLoginCancelReason is not null)
-                        {
-                            _logHub.LogInfo(script.Id, $"已跳过子会话运行：{childSessionLoginCancelReason}", "队列");
-                            result = new ScriptRunResult(script.Id, -1, WasCancelled: true, ErrorMessage: childSessionLoginCancelReason);
+                            var mode = target.SessionMode;
+                            if (mode == ExecutionSessionMode.ChildSession && childSessionLoginFailure is not null)
+                            {
+                                result = new ScriptRunResult(script.Id, -1, WasCancelled: false, ErrorMessage: childSessionLoginFailure);
+                            }
+                            else if (mode == ExecutionSessionMode.ChildSession && childSessionLoginCancelReason is not null)
+                            {
+                                _logHub.LogInfo(script.Id, $"已跳过子会话运行：{childSessionLoginCancelReason}", "队列");
+                                result = new ScriptRunResult(script.Id, -1, WasCancelled: true, ErrorMessage: childSessionLoginCancelReason);
+                            }
+                            else
+                            {
+                                if (mode == ExecutionSessionMode.ChildSession)
+                                {
+                                    usedChildSession = true;
+                                }
+
+                                var targetText = target.ShortDisplayName;
+                                script.StatusMessage = Loc.Format("Main_QueueExecutingItem", stepPrefix, taskText, targetText);
+                                if (!parallelPhase)
+                                    QueueVm.QueueStatusText = Loc.Format("Main_QueueStatusExecuting", script.Name, stepPrefix, taskText, targetText);
+
+                                PreparedScriptRun? prepared = null;
+                                try
+                                {
+                                    // Inside Child Session, omit --headless for ok-script tasks: the desktop is already
+                                    // isolated, and --headless can freeze ok-script before LauncherTask starts when no
+                                    // game window exists yet (#21).
+                                    var targetArguments = task is null
+                                        ? arguments
+                                        : OkScriptTaskService.AppendTaskArguments(
+                                            script.Manifest.Arguments,
+                                            task,
+                                            resize,
+                                            headless: mode != ExecutionSessionMode.ChildSession);
+                                    prepared = await _runAdapters.PrepareAsync(
+                                        runManifest, script.InstallDirectory, target, targetArguments, isQueueRun: true, _logHub, scriptCt);
+                                    var desktopRun = prepared.Manifest;
+                                    if (!single)
+                                    {
+                                        var detectGame = script.IsCustom && string.IsNullOrWhiteSpace(desktopRun.GameWindow?.Process)
+                                            && desktopRun.DesktopGame is null;
+                                        desktopRun = desktopRun.ForDesktopQueue(detectGame ? catalogGames.Value : null);
+                                    }
+                                    result = await _coordinator.RunAsync(desktopRun, mode, prepared.ArgumentsOverride, scriptCt, GetTimeoutError);
+                                }
+                                catch (OperationCanceledException) when (scriptCt.IsCancellationRequested)
+                                {
+                                    result = new ScriptRunResult(script.Id, -1, WasCancelled: true);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _logHub.LogError(script.Id, $"准备或运行失败（{target.DisplayName}）: {ex.Message}", "队列");
+                                    result = new ScriptRunResult(script.Id, -1, WasCancelled: false, ErrorMessage: ex.Message);
+                                }
+                                finally
+                                {
+                                    prepared?.Dispose();
+                                }
+
+                                if (mode == ExecutionSessionMode.ChildSession &&
+                                    result.WasCancelled &&
+                                    !timeoutCts.IsCancellationRequested &&
+                                    !ct.IsCancellationRequested &&
+                                    !_childController.IsAgentConnected)
+                                {
+                                    childSessionLoginCancelReason = result.ErrorMessage ?? "已取消 Windows 子会话登录。";
+                                }
+                            }
                         }
                         else
                         {
-                            if (mode == ExecutionSessionMode.ChildSession)
-                            {
-                                usedChildSession = true;
-                            }
-
-                            var targetText = target.ShortDisplayName;
-                            script.StatusMessage = Loc.Format("Main_QueueExecutingItem", stepPrefix, taskText, targetText);
-                            if (!parallelPhase)
-                                QueueVm.QueueStatusText = Loc.Format("Main_QueueStatusExecuting", script.Name, stepPrefix, taskText, targetText);
-
-                            PreparedScriptRun? prepared = null;
-                            try
-                            {
-                                // Inside Child Session, omit --headless for ok-script tasks: the desktop is already
-                                // isolated, and --headless can freeze ok-script before LauncherTask starts when no
-                                // game window exists yet (#21).
-                                var targetArguments = task is null
-                                    ? arguments
-                                    : OkScriptTaskService.AppendTaskArguments(
-                                        script.Manifest.Arguments,
-                                        task,
-                                        resize,
-                                        headless: mode != ExecutionSessionMode.ChildSession);
-                                prepared = await _runAdapters.PrepareAsync(
-                                    runManifest, script.InstallDirectory, target, targetArguments, isQueueRun: true, _logHub, scriptCt);
-                                var desktopRun = prepared.Manifest;
-                                if (!single)
-                                {
-                                    var detectGame = script.IsCustom && string.IsNullOrWhiteSpace(desktopRun.GameWindow?.Process)
-                                        && desktopRun.DesktopGame is null;
-                                    desktopRun = desktopRun.ForDesktopQueue(detectGame ? catalogGames.Value : null);
-                                }
-                                result = await _coordinator.RunAsync(desktopRun, mode, prepared.ArgumentsOverride, scriptCt, GetTimeoutError);
-                            }
-                            catch (OperationCanceledException) when (scriptCt.IsCancellationRequested)
-                            {
-                                result = new ScriptRunResult(script.Id, -1, WasCancelled: true);
-                            }
-                            catch (Exception ex)
-                            {
-                                _logHub.LogError(script.Id, $"准备或运行失败（{target.DisplayName}）: {ex.Message}", "队列");
-                                result = new ScriptRunResult(script.Id, -1, WasCancelled: false, ErrorMessage: ex.Message);
-                            }
-                            finally
-                            {
-                                prepared?.Dispose();
-                            }
-
-                            if (mode == ExecutionSessionMode.ChildSession &&
-                                result.WasCancelled &&
-                                !timeoutCts.IsCancellationRequested &&
-                                !ct.IsCancellationRequested &&
-                                !_childController.IsAgentConnected)
-                            {
-                                childSessionLoginCancelReason = result.ErrorMessage ?? "已取消 Windows 子会话登录。";
-                            }
+                            result = await RunEmulatorTargetAsync(
+                                script,
+                                runManifest,
+                                target.EmulatorInstance!,
+                                arguments,
+                                stepPrefix,
+                                taskText,
+                                ownedEmulators,
+                                parallelPhase,
+                                () => flows is not null ? null : ResolveNextEmulatorKey(NextEmulatorProjects(), targets, capturedTargetIndex),
+                                GetTimeoutError,
+                                scriptCt);
                         }
-                    }
-                    else
-                    {
-                        result = await RunEmulatorTargetAsync(
-                            script,
-                            runManifest,
-                            target.EmulatorInstance!,
-                            arguments,
-                            stepPrefix,
-                            taskText,
-                            ownedEmulators,
-                            parallelPhase,
-                            () => flows is not null ? null : ResolveNextEmulatorKey(NextEmulatorProjects(), targets, capturedTargetIndex),
-                            GetTimeoutError,
-                            scriptCt);
-                    }
 
-                    var targetEndedAt = DateTimeOffset.Now;
-                    await ScriptsVm.RecordReportAsync(script, result.ReportPath);
+                        var targetEndedAt = DateTimeOffset.Now;
+                        await ScriptsVm.RecordReportAsync(script, result.ReportPath);
 
-                    // A timeout cancellation is a failure, not a user stop.
-                    var timeoutError = result.TimedOut ? result.ErrorMessage : result.WasCancelled ? GetTimeoutError() : null;
-                    var wasTimeout = timeoutError is not null;
-                    if (timeoutError is not null)
-                    {
-                        _logHub.LogWarning(script.Id, timeoutError, "队列");
-                    }
-                    var itemStatus = result.GetHistoryStatus(wasTimeout);
-                    runItems.Add(attempt.Record(target, new RunHistoryItem
-                    {
-                        ScriptId = script.Id,
-                        ScriptName = script.Name,
-                        TargetName = target.ShortDisplayName,
-                        TaskName = taskName,
-                        March7thAccountKey = script.March7thAccountKey,
-                        StartedAt = targetStartedAt,
-                        EndedAt = targetEndedAt,
-                        Status = itemStatus,
-                        ExitCode = result.ExitCode,
-                        IssueCount = result.IssueCount,
-                        ErrorMessage = wasTimeout
-                            ? timeoutError
-                            : result.ErrorMessage ?? (itemStatus == RunHistoryItemStatus.Failed ? Loc.Format("Main_ExitCodeFmt", result.ExitCode) : null),
-                        ReportPath = result.ReportPath
-                    }));
-
-                    if (result.WasCancelled || wasTimeout)
-                    {
-                        if (!wasTimeout)
+                        // A timeout cancellation is a failure, not a user stop.
+                        var timeoutError = result.TimedOut ? result.ErrorMessage : result.WasCancelled ? GetTimeoutError() : null;
+                        var wasTimeout = timeoutError is not null;
+                        if (timeoutError is not null)
                         {
-                            scriptCancelled = true;
-                            lastError = result.ErrorMessage;
-                            break;
+                            _logHub.LogWarning(script.Id, timeoutError, "队列");
                         }
-                        scriptFailed = true;
-                        lastError = timeoutError;
+                        var itemStatus = result.GetHistoryStatus(wasTimeout);
+                        return new RunHistoryItem
+                        {
+                            ScriptId = script.Id,
+                            ScriptName = script.Name,
+                            TargetName = target.ShortDisplayName,
+                            TaskName = taskName,
+                            March7thAccountKey = script.March7thAccountKey,
+                            StartedAt = targetStartedAt,
+                            EndedAt = targetEndedAt,
+                            Status = itemStatus,
+                            ExitCode = result.ExitCode,
+                            IssueCount = result.IssueCount,
+                            ErrorMessage = wasTimeout
+                                ? timeoutError
+                                : result.ErrorMessage ?? (itemStatus == RunHistoryItemStatus.Failed ? Loc.Format("Main_ExitCodeFmt", result.ExitCode) : null),
+                            ReportPath = result.ReportPath
+                        };
+                    }
+
+                    // A rejected login is shared by the whole batch. Never replay a prompt for each target.
+                    // Recreate the adapter and timeout after the previous run has fully cleaned up.
+                    var retryLimit = target.SessionMode == ExecutionSessionMode.ChildSession && childSessionLoginFailure is not null
+                        ? 0 : retries;
+                    var final = await TaskRetry.RunAsync(retryLimit, ExecuteTargetAsync, (number, reason) =>
+                    {
+                        script.StatusMessage = Loc.Format("Main_RetryTarget", target.ShortDisplayName, number, retryLimit);
+                        if (!parallelPhase) QueueVm.QueueStatusText = $"{script.Name} · {script.StatusMessage}";
+                        _logHub.LogWarning(script.Id, $"{script.StatusMessage} · {reason}", "队列");
+                    }, ct);
+                    runItems.Add(attempt.Record(target, final));
+                    if (final.Status == RunHistoryItemStatus.Cancelled)
+                    {
+                        scriptCancelled = true;
+                        lastError = final.ErrorMessage;
                         break;
                     }
 
-                    if (result.ExitCode != 0 || result.ErrorMessage is not null)
+                    if (final.Status == RunHistoryItemStatus.Failed)
                     {
                         scriptFailed = true;
-                        lastError = result.ErrorMessage ?? Loc.Format("Main_ExecFailedFmt", target.ShortDisplayName, result.ExitCode);
+                        lastError = final.ErrorMessage;
 
                         if (target.Kind == ExecutionTargetKind.Desktop &&
                             target.SessionMode == ExecutionSessionMode.ChildSession)

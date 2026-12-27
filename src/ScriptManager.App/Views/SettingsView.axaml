@@ -66,6 +66,18 @@
                 </StackPanel>
             </Border>
 
+            <Border Classes="card">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding [Settings_Retries], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                        <TextBlock Text="{Binding [Settings_RetryHint], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Width="120" VerticalAlignment="Center"
+                              AutomationProperties.Name="{Binding [Settings_Retries], Source={x:Static loc:Loc.Instance}}"
+                              ItemsSource="{Binding RetryOptions}" SelectedItem="{Binding SelectedRetry}" />
+                </Grid>
+            </Border>
+
             <!-- 每日刷新时间 -->
             <Border Classes="card">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">

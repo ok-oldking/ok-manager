@@ -584,6 +584,10 @@ internal static partial class Translations
         ["Settings_RunReportDesc"] = "Periodically captures app and game windows during runs and generates a report highlighting freezes, log stalls, and errors.",
         ["Settings_ScreenshotInterval"] = "Screenshot Interval",
         ["Settings_StuckThreshold"] = "Stuck Threshold",
+        ["Settings_Retries"] = "Automatic retries after failure",
+        ["Settings_RetryHint"] = "Applies to tasks, queues and plans. Only failed targets run again. Completed steps may repeat. Set to 0 to disable. Manual stops never retry.",
+        ["Main_RetryTarget"] = "{0} failed. Retrying in 5 seconds ({1}/{2})",
+        ["Reports_Attempt"] = "Attempt {0}",
         ["Settings_DailyResetTitle"] = "Daily Reset Hour",
         ["Settings_DailyResetDesc"] = "Defines when a new logical day begins in local time for grouping reports and daily project status (default 05:00).",
         ["Settings_GameGpuTitle"] = "Game GPU",
@@ -694,7 +698,7 @@ internal static partial class Translations
         ["Main_CompletedAllTargets"] = "Completed all {0} targets.",
         ["Main_CompletedExit0"] = "Completed (exit code 0).",
         ["Main_ExecFailed"] = "Execution failed.",
-        ["Main_QueueTimeoutMsg"] = "Ran over {0} minutes; terminated and skipped.",
+        ["Main_QueueTimeoutMsg"] = "This attempt exceeded {0} minutes and was stopped.",
         ["Main_QueueStopped"] = "Queue stopped.",
         ["Main_QueueAllDone"] = "Queue completed.",
         ["Main_QueuePartialFailed"] = "Queue finished with some failures.",

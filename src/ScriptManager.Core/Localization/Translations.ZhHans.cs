@@ -584,6 +584,10 @@ internal static partial class Translations
         ["Settings_RunReportDesc"] = "运行时定时截取程序窗口（无界面时跳过）与游戏窗口，结束后生成报告，重点标出画面卡住、日志停滞与报错。在项目卡片上点「运行报告」查看。",
         ["Settings_ScreenshotInterval"] = "截图间隔",
         ["Settings_StuckThreshold"] = "多久无变化算卡住",
+        ["Settings_Retries"] = "任务失败自动重试次数",
+        ["Settings_RetryHint"] = "适用于运行任务、队列和任务计划。只重试失败的运行目标，可能重复已完成的步骤。设为 0 关闭。手动停止不会重试。",
+        ["Main_RetryTarget"] = "{0} 失败，5 秒后重试（{1}/{2}）",
+        ["Reports_Attempt"] = "第 {0} 次尝试",
         ["Settings_DailyResetTitle"] = "每日刷新时间",
         ["Settings_DailyResetDesc"] = "按本机时间界定「今日」，用于运行报告按日分组及项目列表显示今日最近一次运行状态（默认每天 05:00 刷新）。",
         ["Settings_GameGpuTitle"] = "游戏显卡",
@@ -694,7 +698,7 @@ internal static partial class Translations
         ["Main_CompletedAllTargets"] = "已完成全部 {0} 个运行目标。",
         ["Main_CompletedExit0"] = "已完成（退出码 0）。",
         ["Main_ExecFailed"] = "执行失败。",
-        ["Main_QueueTimeoutMsg"] = "运行超过 {0} 分钟，已终止并跳过。",
+        ["Main_QueueTimeoutMsg"] = "运行超过 {0} 分钟，已终止本次尝试。",
         ["Main_QueueStopped"] = "队列已停止。",
         ["Main_QueueAllDone"] = "队列已全部执行完成。",
         ["Main_QueuePartialFailed"] = "队列执行完成，部分项目失败。",

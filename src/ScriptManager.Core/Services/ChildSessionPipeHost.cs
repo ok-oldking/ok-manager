@@ -390,7 +390,7 @@ public sealed class ChildSessionPipeHost : IDisposable
             {
                 if (_pendingRuns.TryRemove(kv.Key, out var tcs))
                 {
-                    tcs.TrySetResult(new ScriptRunResult(kv.Key, -1, WasCancelled: true, ErrorMessage: "Child Session agent disconnected."));
+                    tcs.TrySetResult(new ScriptRunResult(kv.Key, -1, WasCancelled: ct.IsCancellationRequested, ErrorMessage: "Child Session agent disconnected."));
                 }
             }
 

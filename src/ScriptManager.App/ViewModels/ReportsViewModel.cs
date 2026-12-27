@@ -13,14 +13,18 @@ public sealed partial class RunHistoryItemViewModel : ViewModelBase
 {
     private readonly RunHistoryItem _item;
 
-    public RunHistoryItemViewModel(RunHistoryItem item)
+    private readonly int _attempt;
+
+    public RunHistoryItemViewModel(RunHistoryItem item, int attempt = 0)
     {
+        _attempt = attempt;
         _item = item;
     }
 
     public string ScriptId => _item.ScriptId;
     public string ScriptName => string.IsNullOrWhiteSpace(_item.ScriptName) ? _item.ScriptId : _item.ScriptName;
-    public string TargetName => _item.TargetName;
+    public string TargetName => _attempt == 0 ? _item.TargetName
+        : $"{_item.TargetName} · {Loc.Format("Reports_Attempt", _attempt)}";
     public string? TaskName => _item.TaskName;
     public bool HasTaskName => !string.IsNullOrWhiteSpace(_item.TaskName);
     public string TimeRangeText => $"{_item.StartedAt.ToLocalTime():HH:mm:ss} – {_item.EndedAt.ToLocalTime():HH:mm:ss}";
@@ -64,7 +68,8 @@ public sealed partial class RunHistoryEntryViewModel : ViewModelBase
     {
         Entry = entry;
         Items = new ObservableCollection<RunHistoryItemViewModel>(
-            entry.Items.Select(i => new RunHistoryItemViewModel(i)));
+            entry.Items.SelectMany(i => (i.PreviousAttempts ?? []).Append(i)
+                .Select((row, index) => new RunHistoryItemViewModel(row, i.PreviousAttempts is null ? 0 : index + 1))));
     }
 
     public ObservableCollection<RunHistoryItemViewModel> Items { get; }

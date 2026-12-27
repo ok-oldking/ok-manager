@@ -50,7 +50,7 @@ public sealed partial class RunHistoryStoreService
         var knownReportPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
-            foreach (var item in entry.Items)
+            foreach (var item in entry.ReportItems())
             {
                 if (!string.IsNullOrWhiteSpace(item.ReportPath))
                     knownReportPaths.Add(Path.GetFullPath(item.ReportPath));
