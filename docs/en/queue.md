@@ -31,7 +31,7 @@ Expand a project and enable **Start the game before the script**. This applies t
 
 - For desktop and child sessions, select the executable and optional arguments. If the launcher opens a separate game process, enter the process name that owns the game window. Some launchers require you to click Play.
 - For emulators, enter the package name installed on the selected device.
-- The manager waits up to 120 seconds for a game window or foreground Android app, then waits another 0–300 seconds as configured. A visible window does not guarantee loading has finished. A timeout or lost window skips the script and lets the queue continue.
+- The manager waits up to 120 seconds for a game window or foreground Android app, then waits another 0–300 seconds as configured. A visible window does not guarantee loading has finished. If the window times out or disappears during the delay, the manager skips the script for this attempt and applies the retry setting.
 
 For MaaNikki, select the official Infinity Nikki launcher (`launcher.exe`) and leave the arguments empty. The manager uses the installed MaaNikki startup module to operate the launcher before starting the main script. This requires the bundled Python runtime and `agent/start_game.py`.
 
@@ -47,7 +47,7 @@ For OK-WW, select `Wuthering Waves.exe` in the game folder. When given the clien
 
 ### When the script or game exits
 
-For queues and task plans on the main desktop or in a child session, the manager closes games started and managed by the current task before moving on. If the game exits first, the script has 15 seconds to finish or restart the game. If neither happens, the manager ends the task, marks it as failed and continues. Manually stopping the queue still cancels the remaining tasks.
+For queues and task plans on the main desktop or in a child session, the manager closes games started and managed by the current task before moving on. If the game exits first, the script has 15 seconds to finish or restart the game. If neither happens, the manager ends the attempt, marks it as failed and applies the retry setting. Manually stopping the queue still cancels the remaining tasks.
 
 For custom scripts, specify the game process name if possible. Otherwise the manager checks processes launched by the script for games listed in the catalog. It never closes an existing game based on its name alone. Running a task individually leaves this cleanup disabled.
 
