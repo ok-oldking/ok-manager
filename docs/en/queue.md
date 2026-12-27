@@ -39,7 +39,7 @@ Expand a project card to set the time limit per attempt (one hour by default, 15
 
 - Individual tasks, queues and plans retry only the failed target. Each retry restarts that target and may repeat completed steps. Stopping, cancelling sign-in or only opening a script never triggers a retry. Remaining targets proceed after the last attempt.
 - Expand a run to see individual attempts. Daily completion uses the final outcome for each target. Warnings and individual step completions alone do not decide the outcome.
-- For OK-WW, OK-AP, OK-NTE and MaaNikki with default log detection, the manager looks for task startup and terminal summaries. It treats a five-minute startup stall, ten minutes of silence after task entry or an early exit after confirmed task entry as incomplete. After terminal success the script has up to 30 seconds to exit.
+- For OK-WW, OK-AP, OK-NTE and MaaNikki with default log detection, the manager looks for task startup and terminal summaries. The startup timer begins when the process starts or first writes output, excluding session sign-in and game preparation. It treats a five-minute startup stall, ten minutes of silence after task entry or an early exit after confirmed task entry as incomplete. After terminal success the script has up to 30 seconds to exit.
 - Other projects use their existing log rules and exit codes. Custom scripts can specify success and failure expressions. Disable retries before running non-repeatable tasks.
 
 ## Task plans

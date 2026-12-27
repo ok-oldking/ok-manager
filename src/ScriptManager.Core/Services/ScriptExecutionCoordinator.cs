@@ -170,11 +170,29 @@ public sealed class ScriptExecutionCoordinator
             if (manifest.Id == "bettergi" && failurePattern is not null && manifest.QueueWaitForExitOnFailure)
                 _attempts = new();
             _outcome = outcome;
-            if (_outcome is not null)
-            {
-                _run.CancelAfter(TimeSpan.FromMinutes(5));
-            }
+            if (_outcome is not null) _logs.ScriptStarted += OnScriptStarted;
             _logs.EntryLogged += OnEntry;
+        }
+
+        // Desktop preparation and child-session sign-in happen before the script can produce output.
+        // The first output can race the agent's start notification. Never reset a later deadline.
+        private bool _startupArmed;
+        private void OnScriptStarted(string scriptId)
+        {
+            if (!string.Equals(scriptId, _manifest.Id, StringComparison.OrdinalIgnoreCase)) return;
+            lock (_gate)
+            {
+                if (_startupArmed || _run.IsCancellationRequested) return;
+                try { ArmStartupTimeout(); }
+                catch (ObjectDisposedException) { } // Late notification after the runner returned.
+            }
+        }
+
+        private void ArmStartupTimeout()
+        {
+            if (_outcome is null || _startupArmed) return;
+            _startupArmed = true;
+            _run.CancelAfter(TimeSpan.FromMinutes(5));
         }
 
         // Scope delayed cancellation to this invocation, even if the next run has the same script id.
@@ -234,6 +252,7 @@ public sealed class ScriptExecutionCoordinator
 
         private void Observe(LogEntry entry)
         {
+            ArmStartupTimeout();
             _sawOutput |= !string.IsNullOrWhiteSpace(entry.Message);
             var signal = _outcome?.Observe(entry.Message) ?? TaskSignal.None;
             if (signal == TaskSignal.Starting) _starting = true;
@@ -268,6 +287,7 @@ public sealed class ScriptExecutionCoordinator
 
         public void Dispose()
         {
+            _logs.ScriptStarted -= OnScriptStarted;
             _logs.EntryLogged -= OnEntry;
             lock (_gate) _run.Dispose();
         }

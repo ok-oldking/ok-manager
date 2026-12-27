@@ -123,6 +123,7 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
 
             if (!needsElevation)
             {
+                _logs.NotifyScriptStarted(manifest.Id);
                 IProcessJob? job = null;
                 try
                 {

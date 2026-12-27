@@ -127,7 +127,9 @@ public sealed class QueueOutcomeTests : IDisposable
         var manual = new ScriptManifest { Id = "custom-a", Executable = "MaaNikki.exe", SupportsChildSession = true };
         var nikki = ManifestService.CreateQueueRunManifest(manual);
         var lines = new[] { "[2026-12-27 13:24:45.262] 已完成：关闭游戏", "[ERR] Tasker not inited" };
-        Assert.Equal(RunHistoryItemStatus.Failed, (await Run(nikki, lines)).GetHistoryStatus());
+        var incomplete = await Run(nikki, lines);
+        Assert.Equal(RunHistoryItemStatus.Failed, incomplete.GetHistoryStatus());
+        Assert.True(incomplete.OutcomeUnconfirmed);
         Assert.Equal(RunHistoryItemStatus.Succeeded, (await Run(manual, lines)).GetHistoryStatus());
         Assert.Equal(RunHistoryItemStatus.Succeeded, (await Run(nikki,
             [.. lines, "[2026-12-27 13:25:22.321] 本轮队列结束：完成 14 项（含跳过 9 项） · 共耗时 9分1秒"])).GetHistoryStatus());

@@ -440,6 +440,7 @@ public sealed class ChildSessionPipeHost : IDisposable
                 break;
 
             case AgentMessageType.ScriptStarted:
+                if (msg.ScriptId is not null) _logs.NotifyScriptStarted(msg.ScriptId);
                 if (msg.ScriptId is not null && _captures.TryGetValue(msg.ScriptId, out var started))
                     started.OnStarted?.Invoke();
                 _logs.LogInfo(msg.ScriptId ?? "child-session", msg.Message ?? "Started in Child Session.", "ChildAgent");

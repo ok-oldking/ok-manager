@@ -12,6 +12,8 @@ public sealed partial class LogHubService : IDisposable
     private bool _disposed;
 
     public event Action<LogEntry>? EntryLogged;
+    internal event Action<string>? ScriptStarted;
+    internal void NotifyScriptStarted(string scriptId) => ScriptStarted?.Invoke(scriptId);
 
     public LogHubService(AppPaths paths)
     {
