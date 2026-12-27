@@ -81,7 +81,7 @@ public sealed partial class RunHistoryStoreService
             // Fail closed on malformed history. Only delete folders discovered under the reports root.
             var entries = ReadCleanupHistory();
             var keep = entries.Where(e => range != ReportRange.All && IsRecent(e, cutoff)).ToList();
-            var protectedPaths = keep.SelectMany(e => e.Items).Select(i => i.ReportPath)
+            var protectedPaths = keep.SelectMany(e => e.ReportItems()).Select(i => i.ReportPath)
                 .Where(p => !string.IsNullOrEmpty(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var failedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var deleted = 0;
@@ -103,7 +103,7 @@ public sealed partial class RunHistoryStoreService
                 }
             }
             keep.AddRange(entries.Where(e => (range == ReportRange.All || !IsRecent(e, cutoff)) &&
-                e.Items.Any(i => i.ReportPath is { } p && failedPaths.Contains(p))));
+                e.ReportItems().Any(i => i.ReportPath is { } p && failedPaths.Contains(p))));
             if (keep.Count != entries.Count) WriteStoredEntries(keep);
             return (entries.Count - keep.Count, deleted, failedPaths.Count);
         }

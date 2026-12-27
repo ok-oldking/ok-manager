@@ -274,7 +274,7 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
         return encoding;
     }
 
-    private static bool IsProcessElevated()
+    internal static bool IsProcessElevated()
     {
         try
         {

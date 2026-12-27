@@ -173,6 +173,13 @@ public sealed class AppState : IJsonOnDeserialized
     /// <summary>Minutes without screen change (or log output) before a run is flagged as stuck.</summary>
     public int RunReportStuckMinutes { get; set; } = 5;
 
+    private int _taskRetryCount = 3;
+    public int TaskRetryCount
+    {
+        get => _taskRetryCount;
+        set => _taskRetryCount = Math.Clamp(value, 0, 10);
+    }
+
     /// <summary>PC local hour (0-23) at which the logical day refreshes for reports and daily project status. Default 5 (05:00).</summary>
     public int DailyResetHour { get; set; } = 5;
 
@@ -253,6 +260,7 @@ public sealed class AppState : IJsonOnDeserialized
         ClearedQueueTasks = [.. source.ClearedQueueTasks];
         RunReportIntervalSeconds = source.RunReportIntervalSeconds;
         RunReportStuckMinutes = source.RunReportStuckMinutes;
+        TaskRetryCount = source.TaskRetryCount;
         DailyResetHour = Math.Clamp(source.DailyResetHour, 0, 23);
         GameGpuPreference = source.GameGpuPreference ?? string.Empty;
         LastRunVersion = source.LastRunVersion;

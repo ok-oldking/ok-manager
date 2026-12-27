@@ -58,6 +58,7 @@ public static class RunReportWriter
             {
                 RunIssueKind.StillScreen => ("warn", "画面卡住"),
                 RunIssueKind.SilentLog => ("warn", "日志停滞"),
+                RunIssueKind.TaskWarning => ("warn", "任务警告"),
                 RunIssueKind.Error => ("bad", "错误"),
                 _ => ("bad", "运行失败")
             };
@@ -66,7 +67,7 @@ public static class RunReportWriter
             if (issue.End - issue.Start >= TimeSpan.FromSeconds(1))
                 sb.Append(" – ").Append(Time(issue.End)).Append("（").Append(FormatDuration(issue.End - issue.Start)).Append("）");
             sb.Append("</span></div><p class=\"issue-msg\">").Append(E(Shorten(issue.Message, 400)));
-            if (issue.Count > 1) sb.Append(" <span class=\"muted\">（").Append(issue.Count).Append(" 条相近错误）</span>");
+            if (issue.Count > 1) sb.Append(" <span class=\"muted\">（").Append(issue.Count).Append(issue.Kind == RunIssueKind.TaskWarning ? " 条相近警告）</span>" : " 条相近错误）</span>");
             sb.Append("</p>");
 
             var shots = IssueTicks(issue, ticks);
@@ -105,7 +106,7 @@ public static class RunReportWriter
     private static bool InIssue(Tick t, RunIssue issue) => issue.Kind switch
     {
         RunIssueKind.StillScreen or RunIssueKind.SilentLog => t.Time >= issue.Start && t.Time <= issue.End,
-        RunIssueKind.Error => (t.Time - issue.Start).Duration() <= TimeSpan.FromSeconds(30),
+        RunIssueKind.Error or RunIssueKind.TaskWarning => (t.Time - issue.Start).Duration() <= TimeSpan.FromSeconds(30),
         _ => false
     };
 
@@ -121,6 +122,7 @@ public static class RunReportWriter
                 if (inside.Count > 0) result.Add(inside[0]);
                 if (inside.Count > 1) result.Add(inside[^1]);
                 break;
+            case RunIssueKind.TaskWarning:
             case RunIssueKind.Error:
                 var before = ticks.LastOrDefault(t => t.Time <= issue.Start);
                 var after = ticks.FirstOrDefault(t => t.Time > issue.Start);

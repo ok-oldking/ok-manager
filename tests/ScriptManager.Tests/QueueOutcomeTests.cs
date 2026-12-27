@@ -80,6 +80,62 @@ public sealed class QueueOutcomeTests : IDisposable
         Assert.False(shared.CheckDeadline(123, false).Failed);
     }
 
+    [Fact]
+    public async Task DailySummaryEndsApButAnIntermediateStepDoesNot()
+    {
+        var ap = ManifestService.CreateQueueRunManifest(Load("ok-ap"));
+        Assert.Equal(RunHistoryItemStatus.Failed, (await Run(ap, [])).GetHistoryStatus());
+        var start = "INFO TaskExecutor TaskExecutor:get queued onetime_task 一键日常";
+        var partial = await Run(ap, [start, "INFO TaskExecutor DailyTask:日常完成!"]);
+        Assert.Equal(RunHistoryItemStatus.Failed, partial.GetHistoryStatus());
+        Assert.Contains("完成标志", partial.ErrorMessage);
+        var success = await Run(ap, [start, "INFO TaskExecutor DailyTask:日常完成!",
+            "INFO TaskExecutor DailyTask:日常执行情况汇总已创建（未打开）: report.txt"]);
+        Assert.Equal(RunHistoryItemStatus.Succeeded, success.GetHistoryStatus());
+        var failed = await Run(ap, [start, "DailyTask:日常完成!", "DailyTask:日常执行情况汇总已创建",
+            "TaskExecutor:一键日常 exception stopped"]);
+        Assert.Equal(RunHistoryItemStatus.Failed, failed.GetHistoryStatus());
+    }
+
+    [Theory]
+    [InlineData("Succeeded: 0 | Failed: 0 | Skipped: 2", RunHistoryItemStatus.Succeeded)]
+    [InlineData("Succeeded: 1 | Failed: 1 | Skipped: 0", RunHistoryItemStatus.Failed)]
+    public async Task NteEnglishTotalsTakePrecedenceOverGenericExit(string summary, RunHistoryItemStatus expected)
+    {
+        var nte = ManifestService.CreateQueueRunManifest(Load("ok-nte"));
+        Assert.Equal(expected, (await Run(nte, ["TaskExecutor:get queued onetime_task DailyRoutineTask", summary],
+            stayOpen: expected == RunHistoryItemStatus.Failed)).GetHistoryStatus());
+        var result = await Run(nte, ["TaskExecutor:get queued onetime_task DailyRoutineTask", summary,
+            "❌ Failed", "TaskExecutor:Successfully Executed Task, Exiting Game and App!"],
+            stayOpen: expected == RunHistoryItemStatus.Failed);
+        Assert.Equal(expected, result.GetHistoryStatus());
+    }
+
+    [Fact]
+    public async Task NteFinalCountsOverrideSectionTitlesAndIncidentalErrors()
+    {
+        var nte = ManifestService.CreateQueueRunManifest(Load("ok-nte"));
+        var success = await Run(nte, ["ERROR CombatCheck:target_enemy failed", "成功 2 项 | 失败 0 项 | 跳过 0 项", "❌ 失败"]);
+        Assert.Equal(RunHistoryItemStatus.Succeeded, success.GetHistoryStatus());
+        var failed = await Run(nte, ["成功 1 项 | 失败 1 项 | 跳过 0 项"], stayOpen: true);
+        Assert.Equal(RunHistoryItemStatus.Failed, failed.GetHistoryStatus());
+    }
+
+    [Fact]
+    public async Task NikkiOnlyFinalSummaryCountsAndOpeningWindowDoesNotRequireIt()
+    {
+        var manual = new ScriptManifest { Id = "custom-a", Executable = "MaaNikki.exe", SupportsChildSession = true };
+        var nikki = ManifestService.CreateQueueRunManifest(manual);
+        var lines = new[] { "[2026-12-27 13:24:45.262] 已完成：关闭游戏", "[ERR] Tasker not inited" };
+        Assert.Equal(RunHistoryItemStatus.Failed, (await Run(nikki, lines)).GetHistoryStatus());
+        Assert.Equal(RunHistoryItemStatus.Succeeded, (await Run(manual, lines)).GetHistoryStatus());
+        Assert.Equal(RunHistoryItemStatus.Succeeded, (await Run(nikki,
+            [.. lines, "[2026-12-27 13:25:22.321] 本轮队列结束：完成 14 项（含跳过 9 项） · 共耗时 9分1秒"])).GetHistoryStatus());
+        Assert.Equal(RunHistoryItemStatus.Failed, (await Run(nikki,
+            ["本轮队列结束：完成 13 项，失败 1 项"], stayOpen: true)).GetHistoryStatus());
+        Assert.Equal(RunHistoryItemStatus.Cancelled, (await Run(nikki, lines, manual: true)).GetHistoryStatus());
+    }
+
     private sealed class Runner(LogHubService logs, string[] lines, bool stayOpen, bool manual, ExecutionSessionMode mode, bool stderr) : IScriptSessionRunner
     {
         public ExecutionSessionMode SessionMode => mode;
@@ -100,7 +156,7 @@ public sealed class QueueOutcomeTests : IDisposable
                 Assert.Fail("The script kept the queue blocked.");
             }
             Assert.False(cancellationToken.IsCancellationRequested);
-            logs.Log(manifest.Id, LogLevelKind.StdOut, "child:stdout", "cleanup finished");
+            if (lines.Length != 0) logs.Log(manifest.Id, LogLevelKind.StdOut, "child:stdout", "cleanup finished");
             return new(manifest.Id, 0, manual);
         }
     }

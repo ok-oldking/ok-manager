@@ -49,11 +49,18 @@ public sealed class ScriptExecutionCoordinator
 
         var monitor = StartMonitor(manifest, mode, argumentsOverride);
         var maaProgress = StartMaaOutcomeWatcher(manifest);
-        using var completion = CompletionWatcher.TryStart(manifest, cancellationToken, _logs);
+        // An elevated shell launch cannot redirect the script's output.
+        var noOutputPipe = runner is MainDesktopScriptRunner && manifest.RequiresAdmin &&
+                           !MainDesktopScriptRunner.IsProcessElevated();
+        using var completion = noOutputPipe ? null : CompletionWatcher.TryStart(manifest, cancellationToken, _logs);
         ScriptRunResult result;
         try
         {
             result = await runner.RunAsync(manifest, argumentsOverride, completion?.Token ?? cancellationToken, monitor?.Capture).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (completion?.Token.IsCancellationRequested == true || cancellationToken.IsCancellationRequested)
+        {
+            result = new ScriptRunResult(manifest.Id, -1, WasCancelled: true);
         }
         catch
         {
@@ -65,6 +72,21 @@ public sealed class ScriptExecutionCoordinator
         {
             // Classify the timeout before writing the HTML report as well as the queue history.
             result = result with { WasCancelled = false, TimedOut = true, ErrorMessage = timeoutError };
+        }
+        else if (completion is { MissingOutcome: true } && !cancellationToken.IsCancellationRequested &&
+                 ((result.ExitCode == 0 && !result.WasCancelled && result.ErrorMessage is null) ||
+                  (completion.Token.IsCancellationRequested && result.WasCancelled)))
+        {
+            var error = completion.Token.IsCancellationRequested
+                ? completion.Started ? "任务已连续 10 分钟没有脚本输出，已停止本次运行。"
+                    : "脚本启动后 5 分钟未进入任务，已停止本次运行。"
+                : "脚本已退出，但没有收到本轮任务完成标志。结果未确认，未自动重试。";
+            _logs.LogError(manifest.Id, error, "调度器");
+            result = result with
+            {
+                WasCancelled = false, ErrorMessage = error,
+                OutcomeUnconfirmed = !completion.Token.IsCancellationRequested
+            };
         }
         else if (completion is { FailureLine: { } failureLine } && !cancellationToken.IsCancellationRequested)
         {
@@ -123,7 +145,14 @@ public sealed class ScriptExecutionCoordinator
         private readonly System.Text.RegularExpressions.Regex? _pattern;
         private readonly System.Text.RegularExpressions.Regex? _failurePattern;
         private readonly BetterGiOneDragonService.AttemptFailures? _attempts;
+        private readonly object _gate = new();
+        private readonly TaskLogOutcome? _outcome;
+        private bool _sawOutput;
+        private bool _starting;
+        public bool Started { get; private set; }
         private int _matched;
+        public bool MissingOutcome => _outcome is not null && (!_sawOutput || _starting || Started || Token.IsCancellationRequested) &&
+            Volatile.Read(ref _matched) == 0 && FailureLine is null;
         private string? _failureLine;
 
         private CompletionWatcher(
@@ -131,7 +160,7 @@ public sealed class ScriptExecutionCoordinator
             CancellationToken cancellationToken,
             LogHubService logs,
             System.Text.RegularExpressions.Regex? pattern,
-            System.Text.RegularExpressions.Regex? failurePattern)
+            System.Text.RegularExpressions.Regex? failurePattern, TaskLogOutcome? outcome)
         {
             _manifest = manifest;
             _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -140,6 +169,11 @@ public sealed class ScriptExecutionCoordinator
             _failurePattern = failurePattern;
             if (manifest.Id == "bettergi" && failurePattern is not null && manifest.QueueWaitForExitOnFailure)
                 _attempts = new();
+            _outcome = outcome;
+            if (_outcome is not null)
+            {
+                _run.CancelAfter(TimeSpan.FromMinutes(5));
+            }
             _logs.EntryLogged += OnEntry;
         }
 
@@ -153,9 +187,10 @@ public sealed class ScriptExecutionCoordinator
         {
             var pattern = TryCreate(manifest, manifest.CompletionLogPattern, "完成标志", logs);
             var failurePattern = TryCreate(manifest, manifest.FailureLogPattern, "失败标志", logs);
-            return pattern is null && failurePattern is null
+            var outcome = TaskLogOutcome.Create(manifest);
+            return pattern is null && failurePattern is null && outcome is null
                 ? null
-                : new CompletionWatcher(manifest, cancellationToken, logs, pattern, failurePattern);
+                : new CompletionWatcher(manifest, cancellationToken, logs, pattern, failurePattern, outcome);
         }
 
         private static System.Text.RegularExpressions.Regex? TryCreate(ScriptManifest manifest, string? pattern, string label, LogHubService logs)
@@ -184,39 +219,57 @@ public sealed class ScriptExecutionCoordinator
 
         private void OnEntry(LogEntry entry)
         {
-            if ((Volatile.Read(ref _matched) == 1 && _manifest.QueueCompletionGraceSeconds <= 0) ||
+            if ((_outcome is null && Volatile.Read(ref _matched) == 1 && _manifest.QueueCompletionGraceSeconds <= 0) ||
                 entry.Level is not (LogLevelKind.StdOut or LogLevelKind.StdErr) ||
                 !string.Equals(entry.ScriptId, _manifest.Id, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            var failed = IsMatch(_failurePattern, entry.Message);
+            lock (_gate)
+            {
+                if (_run.IsCancellationRequested) return;
+                try { Observe(entry); }
+                catch (ObjectDisposedException) { } // Output raced the end of this run.
+            }
+        }
+
+        private void Observe(LogEntry entry)
+        {
+            _sawOutput |= !string.IsNullOrWhiteSpace(entry.Message);
+            var signal = _outcome?.Observe(entry.Message) ?? TaskSignal.None;
+            if (signal == TaskSignal.Starting) _starting = true;
+            if (signal == TaskSignal.Started) Started = true;
+            if (Started && _matched == 0 && FailureLine is null && !string.IsNullOrWhiteSpace(entry.Message))
+                _run.CancelAfter(TimeSpan.FromMinutes(10));
+            var failed = signal == TaskSignal.Failure || IsMatch(_failurePattern, entry.Message);
             if (_attempts?.Observe(entry.Message, failed) == true) return;
             if (failed)
             {
                 // Keep the first failure, including one reported during cleanup. Continue watching
                 // for the end marker even if a subtask failed earlier.
                 Interlocked.CompareExchange(ref _failureLine, entry.Message.Trim(), null);
-                if (_manifest.QueueWaitForExitOnFailure) return;
+                if (_manifest.QueueWaitForExitOnFailure)
+                {
+                    // Bound cleanup for OK scripts that keep their UI open after a terminal exception.
+                    if (_outcome is not null && Interlocked.Exchange(ref _matched, 1) == 0)
+                        _run.CancelAfter(TimeSpan.FromSeconds(30));
+                    return;
+                }
             }
-            else if (!IsMatch(_pattern, entry.Message)) return;
+            else if (signal != TaskSignal.Success && !IsMatch(_pattern, entry.Message)) return;
             if (Interlocked.Exchange(ref _matched, 1) == 1) return;
 
-            var seconds = failed ? 0 : Math.Clamp(_manifest.QueueCompletionGraceSeconds, 0, 3600);
+            var seconds = failed ? 0 : _outcome is not null ? 30 : Math.Clamp(_manifest.QueueCompletionGraceSeconds, 0, 3600);
             _logs.LogInfo(_manifest.Id, seconds > 0
                 ? $"任务流程结束，等待程序自行退出，{seconds} 秒后仍未退出将结束本次运行。"
                 : failed ? "检测到失败标志，正在结束脚本..." : "检测到完成标志，正在结束脚本...", "调度器");
-            try
-            {
-                if (seconds == 0) _ = _run.CancelAsync();
-                else _run.CancelAfter(TimeSpan.FromSeconds(seconds));
-            }
-            catch (ObjectDisposedException) { } // Output raced the end of this run.
+            if (seconds == 0) _ = _run.CancelAsync();
+            else _run.CancelAfter(TimeSpan.FromSeconds(seconds));
         }
 
         public void Dispose()
         {
             _logs.EntryLogged -= OnEntry;
-            _run.Dispose();
+            lock (_gate) _run.Dispose();
         }
     }
 

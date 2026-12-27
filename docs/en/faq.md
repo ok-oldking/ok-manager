@@ -35,7 +35,7 @@ Many games and scripts run as administrator, and starting and controlling them n
 
 ### A project is stuck and the queue does not move on
 
-Set a run timeout in the drop-down at the bottom of the project card (1 hour by default). When it runs out, the project is stopped and marked failed, and the queue moves on. The run report shows screenshots of where it got stuck.
+Set a run timeout in the drop-down at the bottom of the project card (1 hour by default). On timeout the manager stops that attempt and retries the target up to three times by default. Set retries to zero to disable them. The queue continues when retries run out. The run report shows screenshots of where it got stuck.
 
 ### What if MaaEnd starts without a window in a Child Session?
 

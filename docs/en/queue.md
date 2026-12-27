@@ -33,7 +33,14 @@ If a selected task becomes unavailable, OK-Manager keeps your selection and asks
 
 ### Run timeout
 
-Click the down arrow beside **Run task** and choose a timeout on the left (1 hour by default, from 15 minutes up to 12 hours or no timeout). On timeout the project's process tree is terminated, the project is marked failed and skipped, and the queue moves on, so one stuck project cannot block the rest.
+**OK-Manager task retries** restart a failed target from the beginning. They cannot resume an internal script step. A clean exit missing a required summary is recorded as unconfirmed and is not retried.
+
+Expand a project card to set the time limit per attempt (one hour by default, 15 minutes to 12 hours or unlimited). In **Settings → OK-Manager task retries**, choose 0–10 retries. The default is three additional attempts, five seconds apart. Set it to zero to disable retries.
+
+- Individual tasks, queues and plans retry only the failed target. Each retry restarts that target and may repeat completed steps. Stopping, cancelling sign-in or only opening a script never triggers a retry. Remaining targets proceed after the last attempt.
+- Expand a run to see individual attempts. Daily completion uses the final outcome for each target. Warnings and individual step completions alone do not decide the outcome.
+- For OK-WW, OK-AP, OK-NTE and MaaNikki with default log detection, the manager looks for task startup and terminal summaries. It treats a five-minute startup stall, ten minutes of silence after task entry or an early exit after confirmed task entry as incomplete. After terminal success the script has up to 30 seconds to exit.
+- Other projects use their existing log rules and exit codes. Custom scripts can specify success and failure expressions. Disable retries before running non-repeatable tasks.
 
 ## Task plans
 

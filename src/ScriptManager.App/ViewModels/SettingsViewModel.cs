@@ -49,6 +49,7 @@ public partial class SettingsViewModel : ViewModelBase
         _selectedTheme = FindTheme(_themes, appState.ThemePreference);
         _selectedReportInterval = Closest(_reportIntervals, appState.RunReportIntervalSeconds);
         _selectedStuckMinutes = Closest(_stuckMinuteOptions, appState.RunReportStuckMinutes);
+        _selectedRetry = RetryOptions[appState.TaskRetryCount];
         _selectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(appState.DailyResetHour));
         _gameGpuOptions = BuildGameGpuOptions();
         _selectedGameGpu = FindGameGpu(_gameGpuOptions, appState.GameGpuPreference);
@@ -213,6 +214,7 @@ public partial class SettingsViewModel : ViewModelBase
         {
             ExtendReportRetention = _appState.ExtendReportRetention;
             RunReportEnabled = _appState.RunReportEnabled;
+            SelectedRetry = RetryOptions[_appState.TaskRetryCount];
             SelectedDailyResetHour = Closest(DailyResetHourOptions, DailyResetSchedule.NormalizeResetHour(_appState.DailyResetHour));
             SelectedGameGpu = FindGameGpu(GameGpuOptions, _appState.GameGpuPreference);
             Loc.SetLanguage(_appState.LanguagePreference);
@@ -320,6 +322,18 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private IReadOnlyList<NumberOption> _stuckMinuteOptions;
+
+    public IReadOnlyList<NumberOption> RetryOptions { get; } = Enumerable.Range(0, 11)
+        .Select(n => new NumberOption(n, n.ToString())).ToArray();
+
+    [ObservableProperty] private NumberOption _selectedRetry;
+
+    async partial void OnSelectedRetryChanged(NumberOption value)
+    {
+        if (value is null || _appState.TaskRetryCount == value.Value) return;
+        _appState.TaskRetryCount = value.Value;
+        await _stateStore.SaveAsync(_appState);
+    }
 
     public IReadOnlyList<NumberOption> DailyResetHourOptions { get; } = Enumerable.Range(0, 24)
         .Select(h => new NumberOption(h, $"{h:D2}:00")).ToArray();

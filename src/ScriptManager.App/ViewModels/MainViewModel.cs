@@ -1332,39 +1332,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 var scriptCancelled = false;
                 string? lastError = null;
 
-                // Per-project queue timeout: when it fires, scriptCt cancels the active runner (which
-                // terminates the process tree) and the queue moves on to the next project.
-                var timeoutMinutes = script.QueueTimeoutMinutes;
-                using var timeoutCts = timeoutMinutes is { } minutes
-                    ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes))
-                    : new CancellationTokenSource();
-                using var scriptCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-                var scriptCt = scriptCts.Token;
-                string? GetTimeoutError() => timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested
-                    ? timeoutMinutes is { } tm ? Loc.Format("Main_QueueTimeoutMsg", tm) : Loc.Get("Main_ExecFailed")
-                    : null;
-
-                for (var tIndex = 0; tIndex < targets.Count; tIndex++)
+                async Task<RunHistoryItem> ExecuteTargetAsync(ExecutionTarget target, int capturedTargetIndex, string stepPrefix)
                 {
-                    if (scriptCt.IsCancellationRequested)
-                    {
-                        // Timeout firing between targets is a failure, not a user stop.
-                        if (GetTimeoutError() is { } betweenTargets)
-                        {
-                            scriptFailed = true;
-                            lastError = betweenTargets;
-                            _logHub.LogWarning(script.Id, lastError, "队列");
-                        }
-                        else
-                        {
-                            scriptCancelled = true;
-                        }
-                        break;
-                    }
+                    var timeoutMinutes = script.QueueTimeoutMinutes;
+                    using var timeoutCts = timeoutMinutes is { } minutes
+                        ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes))
+                        : new CancellationTokenSource();
+                    using var scriptCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+                    var scriptCt = scriptCts.Token;
+                    string? GetTimeoutError() => timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested
+                        ? timeoutMinutes is { } tm ? Loc.Format("Main_QueueTimeoutMsg", tm) : Loc.Get("Main_ExecFailed")
+                        : null;
 
-                    var target = targets[tIndex];
-                    var stepPrefix = targets.Count > 1 ? $"[{tIndex + 1}/{targets.Count}] " : string.Empty;
-                    var capturedTargetIndex = tIndex;
                     var targetStartedAt = DateTimeOffset.Now;
 
                     ScriptRunResult result;
@@ -1460,7 +1439,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         _logHub.LogWarning(script.Id, timeoutError, "队列");
                     }
                     var itemStatus = result.GetHistoryStatus(wasTimeout);
-                    runItems.Add(attempt.Record(target, new RunHistoryItem
+                    return new RunHistoryItem
                     {
                         ScriptId = script.Id,
                         ScriptName = script.Name,
@@ -1470,31 +1449,46 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                         StartedAt = targetStartedAt,
                         EndedAt = targetEndedAt,
                         Status = itemStatus,
+                        SuppressRetry = result.OutcomeUnconfirmed,
                         ExitCode = result.ExitCode,
                         IssueCount = result.IssueCount,
                         ErrorMessage = wasTimeout
                             ? timeoutError
                             : result.ErrorMessage ?? (itemStatus == RunHistoryItemStatus.Failed ? Loc.Format("Main_ExitCodeFmt", result.ExitCode) : null),
                         ReportPath = result.ReportPath
-                    }));
+                    };
+                }
 
-                    if (result.WasCancelled || wasTimeout)
+                var retries = AppState.TaskRetryCount;
+                for (var tIndex = 0; tIndex < targets.Count; tIndex++)
+                {
+                    if (ct.IsCancellationRequested) { scriptCancelled = true; break; }
+                    var target = targets[tIndex];
+                    var stepPrefix = targets.Count > 1 ? $"[{tIndex + 1}/{targets.Count}] " : string.Empty;
+                    var capturedTargetIndex = tIndex;
+
+                    // A rejected login is shared by the whole batch. Never replay a prompt for each target.
+                    // Recreate the adapter and timeout after the previous run has fully cleaned up.
+                    var retryLimit = target.SessionMode == ExecutionSessionMode.ChildSession && childSessionLoginFailure is not null
+                        ? 0 : retries;
+                    var final = await TaskRetry.RunAsync(retryLimit, () => ExecuteTargetAsync(target, capturedTargetIndex, stepPrefix), (number, reason) =>
                     {
-                        if (!wasTimeout)
-                        {
-                            scriptCancelled = true;
-                            lastError = result.ErrorMessage;
-                            break;
-                        }
-                        scriptFailed = true;
-                        lastError = timeoutError;
+                        script.StatusMessage = Loc.Format("Main_RetryTarget", target.ShortDisplayName, number, retryLimit);
+                        if (!parallelPhase) QueueVm.QueueStatusText = $"{script.Name} · {script.StatusMessage}";
+                        _logHub.LogWarning(script.Id, $"{script.StatusMessage} · {reason}", "队列");
+                    }, ct);
+                    runItems.Add(attempt.Record(target, final));
+                    if (final.Status == RunHistoryItemStatus.Cancelled)
+                    {
+                        scriptCancelled = true;
+                        lastError = final.ErrorMessage;
                         break;
                     }
 
-                    if (result.ExitCode != 0 || result.ErrorMessage is not null)
+                    if (final.Status == RunHistoryItemStatus.Failed)
                     {
                         scriptFailed = true;
-                        lastError = result.ErrorMessage ?? Loc.Format("Main_ExecFailedFmt", target.ShortDisplayName, result.ExitCode);
+                        lastError = final.ErrorMessage;
 
                         if (target.Kind == ExecutionTargetKind.Desktop &&
                             target.SessionMode == ExecutionSessionMode.ChildSession)

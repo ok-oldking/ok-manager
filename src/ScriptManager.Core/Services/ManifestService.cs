@@ -210,7 +210,7 @@ public sealed class ManifestService
         if (string.IsNullOrWhiteSpace(manifest.QueueExecutable) && manifest.QueueArguments is null &&
             string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern) &&
             string.IsNullOrWhiteSpace(manifest.QueueFailurePattern) &&
-            manifest.AppAdapter != ScriptAppAdapter.Maa)
+            manifest.AppAdapter != ScriptAppAdapter.Maa && !TaskLogOutcome.Supports(manifest))
             return manifest;
 
         var copy = Clone(manifest);

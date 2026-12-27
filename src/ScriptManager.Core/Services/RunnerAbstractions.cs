@@ -557,6 +557,7 @@ public sealed record ScriptRunResult(
     public string? ReportPath { get; init; }
 
     public bool TimedOut { get; init; }
+    public bool OutcomeUnconfirmed { get; init; }
 
     public RunHistoryItemStatus GetHistoryStatus(bool timeoutDetected = false) =>
         TimedOut || timeoutDetected ? RunHistoryItemStatus.Failed :
