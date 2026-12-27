@@ -85,7 +85,7 @@ internal static partial class Translations
         ["Scripts_QueueInstanceTooltip"] = "要執行的實例（在該軟體中儲存的實例）；預設執行軟體中設定為自動執行的實例",
         ["Scripts_QueueBetterGiProfileTooltip"] = "要執行的 BetterGI 一條龍設定（讀取自 User/OneDragon）；預設執行 BetterGI 目前選取的設定",
         ["Scripts_ResolutionTooltip"] = "執行任務前調整遊戲解析度",
-        ["Scripts_SessionModeTooltip"] = "選擇開啟介面和執行任務的位置。",
+        ["Scripts_SessionModeTooltip"] = "選擇任務執行位置。「開啟腳本」預設使用主桌面。",
         ["Scripts_DesktopSessionSingle"] = "遊戲 PC 端（非模擬器，單選）",
         ["Scripts_PcClientMainDesktop"] = "PC 端 · 主桌面",
         ["Scripts_PcClientChildSession"] = "PC 端 · 子工作階段",
@@ -277,7 +277,8 @@ internal static partial class Translations
         ["Scripts_MissingTask"] = "{0} 無法使用，請重新選擇任務或執行個體",
         ["Scripts_TaskTarget"] = "任務執行位置",
         ["Scripts_TaskLabel"] = "任務 / 執行個體",
-        ["Scripts_RunAlone"] = "開啟介面",
+        ["Scripts_OpenChild"] = "在子工作階段開啟",
+        ["Scripts_RunAlone"] = "開啟腳本",
         ["Scripts_RunAloneTip"] = "在{1}開啟「{0}」的介面，不執行任務",
         ["Scripts_RunTasks"] = "執行任務",
         ["Scripts_RunTasksTip"] = "執行任務 · {0} · {1} · {2}",
@@ -304,6 +305,8 @@ internal static partial class Translations
         ["Queue_StartTip"] = "依清單順序執行已加入佇列的專案",
         ["Queue_ViewChildSession"] = "檢視子工作階段",
         ["Queue_ViewChildSessionTip"] = "顯示子工作階段預覽視窗，查看正在執行的專案",
+        ["Queue_ScriptsOnly"] = "僅管理腳本",
+        ["Queue_ScriptsOnlyTip"] = "可同時開啟多個腳本，暫停執行任務、佇列與計畫。退出此模式並關閉腳本後可恢復執行。",
         ["Queue_StartBtn"] = "開始佇列",
         ["Queue_Idle"] = "佇列閒置",
         ["Queue_EmptyHint"] = "開啟專案右側的「加入佇列」開關",

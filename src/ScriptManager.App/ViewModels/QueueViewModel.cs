@@ -42,6 +42,8 @@ public partial class QueueViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartQueue))]
     [NotifyPropertyChangedFor(nameof(CanStopQueue))]
+    [NotifyPropertyChangedFor(nameof(CanLaunchTasks))]
+    [NotifyPropertyChangedFor(nameof(CanChangeScriptsOnly))]
     private bool _isQueueRunning;
 
     /// <summary>
@@ -82,12 +84,29 @@ public partial class QueueViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartQueue))]
     [NotifyPropertyChangedFor(nameof(StartButtonTooltip))]
+    [NotifyPropertyChangedFor(nameof(CanLaunchTasks))]
+    [NotifyPropertyChangedFor(nameof(CanChangeScriptsOnly))]
     private bool _isSingleRunActive;
 
-    /// <summary>Says why Start Queue is disabled while a project runs on its own.</summary>
-    public string StartButtonTooltip => Loc.Get(IsSingleRunActive ? "Queue_StartBlockedTip" : "Sched_ManualHint");
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLaunchTasks))]
+    [NotifyPropertyChangedFor(nameof(CanStartQueue))]
+    [NotifyPropertyChangedFor(nameof(StartButtonTooltip))]
+    private bool _scriptsOnly;
 
-    public bool CanStartQueue => !IsQueueRunning && !IsSingleRunActive && QueuedCount > 0;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLaunchTasks))]
+    [NotifyPropertyChangedFor(nameof(CanStartQueue))]
+    [NotifyPropertyChangedFor(nameof(StartButtonTooltip))]
+    private int _openScriptCount;
+
+    public bool CanChangeScriptsOnly => !IsQueueRunning && !IsSingleRunActive;
+    public bool CanLaunchTasks => CanChangeScriptsOnly && !ScriptsOnly && OpenScriptCount == 0;
+
+    /// <summary>Says why Start Queue is disabled while a project runs on its own.</summary>
+    public string StartButtonTooltip => Loc.Get(ScriptsOnly ? "Queue_ScriptsOnlyTip" : !CanLaunchTasks ? "Queue_StartBlockedTip" : "Sched_ManualHint");
+
+    public bool CanStartQueue => CanLaunchTasks && QueuedCount > 0;
 
     public string QueuedCountText => ScheduledRunLabel ?? (QueuedCount == 0
         ? Loc.Get("Queue_EmptyHint")

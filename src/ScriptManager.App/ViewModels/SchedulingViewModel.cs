@@ -72,7 +72,7 @@ public partial class SchedulingViewModel : ViewModelBase
 
     public async Task RunFromQueueAsync(ScheduleGroupViewModel plan, TimeSpan? time = null)
     {
-        if (!Groups.Contains(plan) || RunPlan is null || Queue is { IsQueueRunning: true } or { IsSingleRunActive: true }) return;
+        if (!Groups.Contains(plan) || RunPlan is null || Queue is { CanLaunchTasks: false }) return;
         var run = plan.ManualRun(time);
         await SaveNowAsync();
         await RunPlan(run);

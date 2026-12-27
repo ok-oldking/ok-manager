@@ -357,14 +357,80 @@ public sealed class ProjectBarTests : IDisposable
     }
 
     [Fact]
-    public void OpenUiFollowsDropdownSessionModeAndToggleRunSettingsWorks()
+    public void CustomAliasCannotReopenAnActiveCatalogInstallation()
+    {
+        var item = new ScriptItemViewModel(_manifest, null, _paths);
+        var alias = new ScriptItemViewModel(new ScriptManifest
+        {
+            Id = "custom-alias", Executable = item.ExecutablePath, Source = new() { Type = DownloadSourceType.Custom }
+        }, null, _paths);
+        item.IsScriptOpen = true;
+        Assert.True(alias.SharesActiveScript(item));
+        item.IsScriptOpen = false;
+        Assert.False(alias.SharesActiveScript(item));
+        alias.IsSingleRun = true;
+        Assert.True(item.SharesActiveScript(alias));
+    }
+
+    [Fact]
+    public async Task OpenScriptCommandAllowsIndependentLaunches()
+    {
+        var list = CreateList(new AppState());
+        var a = new ScriptItemViewModel(_manifest, null, _paths);
+        var b = new ScriptItemViewModel(new ScriptManifest { Id = "b", Name = "Second" }, null, _paths);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opened = new List<string>();
+        list.StartScriptHandler = (item, mode) =>
+        {
+            Assert.Equal(ExecutionSessionMode.MainDesktop, mode);
+            opened.Add(item.Id);
+            return item == a ? release.Task : Task.CompletedTask;
+        };
+        var first = list.StartScriptCommand.ExecuteAsync(a);
+        Assert.True(list.StartScriptCommand.CanExecute(b));
+        await list.StartScriptCommand.ExecuteAsync(b);
+        Assert.False(first.IsCompleted);
+        Assert.Equal(new[] { a.Id, b.Id }, opened);
+        release.SetResult();
+        await first;
+    }
+
+    [Fact]
+    public void OpenWindowsAndScriptsOnlyBlockNewTasksUntilBothClear()
+    {
+        var queue = CreateList(new AppState()).Queue;
+        queue.QueuedCount = 2;
+        Assert.True(queue.CanStartQueue);
+        queue.OpenScriptCount = 2;
+        Assert.False(queue.CanLaunchTasks);
+        queue.OpenScriptCount--;
+        Assert.False(queue.CanStartQueue);
+        queue.ScriptsOnly = true;
+        queue.OpenScriptCount--;
+        Assert.False(queue.CanLaunchTasks);
+        queue.ScriptsOnly = false;
+        Assert.True(queue.CanStartQueue);
+        queue.IsSingleRunActive = true;
+        Assert.False(queue.CanLaunchTasks);
+        queue.IsSingleRunActive = false;
+        queue.IsQueueRunning = true;
+        Assert.False(queue.CanChangeScriptsOnly);
+        Assert.False(queue.CanLaunchTasks);
+        var item = new ScriptItemViewModel(_manifest, null, _paths) { RunState = ScriptRunState.Running };
+        Assert.False(item.IsScriptOpen);
+        item.IsScriptOpen = true;
+        Assert.True(item.IsScriptOpen);
+    }
+
+    [Fact]
+    public void OpenUiDefaultsToMainRegardlessOfTaskAndToggleRunSettingsWorks()
     {
         var item = new ScriptItemViewModel(_manifest, null, _paths);
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
         Assert.Contains(item.OpenUiSessionModeText, item.RunAloneTooltip);
 
         item.SelectedSessionModeOption = item.AvailableSessionModes.Last();
-        Assert.Equal(ExecutionSessionMode.ChildSession, item.OpenUiSessionMode);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
         Assert.Contains(item.OpenUiSessionModeText, item.RunAloneTooltip);
 
         Assert.False(item.ShowRunSettings);
@@ -383,7 +449,7 @@ public sealed class ProjectBarTests : IDisposable
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
 
         item.IsChildSessionSelected = true;
-        Assert.Equal(ExecutionSessionMode.ChildSession, item.OpenUiSessionMode);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);
 
         item.IsChildSessionSelected = false;
         Assert.Equal(ExecutionSessionMode.MainDesktop, item.OpenUiSessionMode);

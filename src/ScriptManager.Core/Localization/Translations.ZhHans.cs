@@ -85,7 +85,7 @@ internal static partial class Translations
         ["Scripts_QueueInstanceTooltip"] = "要执行的实例（在该软件中保存的实例）；默认执行软件中设置为自动执行的实例",
         ["Scripts_QueueBetterGiProfileTooltip"] = "要执行的 BetterGI 一条龙配置（读取自 User/OneDragon）；默认执行 BetterGI 当前选中的配置",
         ["Scripts_ResolutionTooltip"] = "执行任务前调整游戏分辨率",
-        ["Scripts_SessionModeTooltip"] = "选择打开界面和运行任务的位置。",
+        ["Scripts_SessionModeTooltip"] = "选择任务运行位置。「打开脚本」默认使用主桌面。",
         ["Scripts_DesktopSessionSingle"] = "游戏 PC 端（非模拟器，单选）",
         ["Scripts_PcClientMainDesktop"] = "PC 端 · 主桌面",
         ["Scripts_PcClientChildSession"] = "PC 端 · 子会话",
@@ -277,7 +277,8 @@ internal static partial class Translations
         ["Scripts_MissingTask"] = "{0} 不可用，请重新选择任务或实例",
         ["Scripts_TaskTarget"] = "任务运行位置",
         ["Scripts_TaskLabel"] = "任务 / 实例",
-        ["Scripts_RunAlone"] = "打开界面",
+        ["Scripts_OpenChild"] = "在子会话打开",
+        ["Scripts_RunAlone"] = "打开脚本",
         ["Scripts_RunAloneTip"] = "在{1}打开「{0}」的界面，不执行任务",
         ["Scripts_RunTasks"] = "运行任务",
         ["Scripts_RunTasksTip"] = "运行任务 · {0} · {1} · {2}",
@@ -304,6 +305,8 @@ internal static partial class Translations
         ["Queue_StartTip"] = "按列表顺序运行已加入队列的项目",
         ["Queue_ViewChildSession"] = "查看子会话",
         ["Queue_ViewChildSessionTip"] = "显示子会话预览窗口，查看正在运行的项目",
+        ["Queue_ScriptsOnly"] = "仅管理脚本",
+        ["Queue_ScriptsOnlyTip"] = "可同时打开多个脚本，暂停运行任务、队列和计划。退出此模式并关闭脚本后可恢复运行。",
         ["Queue_StartBtn"] = "开始队列",
         ["Queue_Idle"] = "队列空闲",
         ["Queue_EmptyHint"] = "打开项目右侧的「加入队列」开关",

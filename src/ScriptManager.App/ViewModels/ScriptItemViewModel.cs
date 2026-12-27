@@ -698,7 +698,6 @@ public partial class ScriptItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsCardError))]
     [NotifyPropertyChangedFor(nameof(CanStart))]
     [NotifyPropertyChangedFor(nameof(CanStop))]
-    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
     [NotifyPropertyChangedFor(nameof(CanEditRunSettings))]
     [NotifyPropertyChangedFor(nameof(CanRemove))]
     [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
@@ -733,6 +732,11 @@ public partial class ScriptItemViewModel : ViewModelBase
     public bool IsBusy => RunState is ScriptRunState.CheckingUpdate or ScriptRunState.Installing
         or ScriptRunState.Stopping or ScriptRunState.Uninstalling;
     public bool IsRunning => RunState == ScriptRunState.Running;
+    public bool SharesActiveScript(ScriptItemViewModel other) =>
+        (other.IsScriptOpen || other.IsSingleRun || other.IsRunning) &&
+        (Id.Equals(other.Id, StringComparison.OrdinalIgnoreCase) ||
+         (IsCustom || other.IsCustom) && string.Equals(ExecutablePath, other.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+
     public bool CanStart => IsInstalled && RunState is ScriptRunState.Idle or ScriptRunState.Error;
     public bool CanStop => RunState == ScriptRunState.Running;
     public bool CanRemove => !IsBusy && !IsRunning;
@@ -761,13 +765,12 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     public string StopTooltip => Loc.Format("Scripts_StopTip", Name);
 
-    public ExecutionSessionMode OpenUiSessionMode =>
-        IsChildSessionSelected ? ExecutionSessionMode.ChildSession : ExecutionSessionMode.MainDesktop;
+    public ExecutionSessionMode OpenUiSessionMode => ExecutionSessionMode.MainDesktop;
 
     public string OpenUiSessionModeText => FormatSessionMode(OpenUiSessionMode);
 
-    public string OpenButtonText => Loc.Get(IsCustom ? "Scripts_Launch" : "Scripts_RunAlone");
-    public string RunAloneTooltip => Loc.Format(IsCustom ? "Scripts_LaunchTip" : "Scripts_RunAloneTip", Name, OpenUiSessionModeText);
+    public string OpenButtonText => Loc.Get("Scripts_RunAlone");
+    public string RunAloneTooltip => Loc.Format("Scripts_RunAloneTip", Name, OpenUiSessionModeText);
     public string QueueToggleName => $"{Name} · {Loc.Get("Scripts_QueueToggleName")}";
     public string TaskPickerName => $"{Name} · {Loc.Get("Scripts_TaskLabel")}";
     public string TaskTargetName => $"{Name} · {Loc.Get("Scripts_TaskTarget")}";
@@ -798,12 +801,11 @@ public partial class ScriptItemViewModel : ViewModelBase
 
     /// <summary>A manual task uses the Run task slot for Stop.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowOpenSlotStop))]
     [NotifyPropertyChangedFor(nameof(CanEditRunSettings))]
     private bool _isSingleRun;
 
-    /// <summary>Show Stop here for an interactive launch or a queue entry.</summary>
-    public bool ShowOpenSlotStop => CanStop && !IsSingleRun;
+    [ObservableProperty]
+    private bool _isScriptOpen;
 
     /// <summary>The install button only when there is something to do: install or update (not reinstall).</summary>
     public bool ShowInstallButton => CanDownload && (!IsInstalled || HasUpdate);

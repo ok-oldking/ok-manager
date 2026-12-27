@@ -4,14 +4,16 @@
 
 Click "Start Queue" to run the queued projects in card order. Selections persist by default. You can rerun the queue the same day. In Task plans, expand settings to optionally remove projects after all targets succeed. Failed, cancelled and unreached projects remain selected.
 
-- **Open UI** opens the app for setup. Custom scripts show **Launch**. Both use the child session when selected and the main desktop otherwise. Hover over the button to check where the app will open.
+- **Open script** defaults to the main desktop. The arrow offers a one-time **Open in child session** action without changing the task target. Opening on the main desktop skips the UU Remote and MuMu prompt. The check still applies to new child session sign-ins.
+- Open different projects together and use **Stop** on each card independently. While a single task runs, you can open other scripts. Close all managed script windows before starting a new task, queue or plan. A running queue disables both launch buttons.
+- **Scripts only** keeps tasks, queues and plans disabled even after the last script closes. The setting lasts for the current app session. Scheduled runs due during this time are skipped.
 - **Run task** runs the selected task on the chosen desktop, child session or emulator. Multiple targets run in the order shown. Manual runs leave today's queue progress unchanged.
 - **In queue** controls the manual queue. Task plans keep their own project selections. With the switch off, you can still choose tasks and targets. Changes save automatically.
 - Queued projects always stay at the top of the list; drag cards to reorder them within their group.
 
 ### March 7th Assistant
 
-Use **Open UI** to complete first-run setup. Open the task dropdown on the project card to load the tasks supported by your installed version and connection mode through the [March 7th Assistant CLI](https://github.com/moesnow/March7thAssistant/blob/main/assets/docs/Agent.md). Choose the default full run or an individual task such as Daily Training. Manual and queued runs share your selection.
+Use **Open script** to complete first-run setup. Open the task dropdown on the project card to load the tasks supported by your installed version and connection mode through the [March 7th Assistant CLI](https://github.com/moesnow/March7thAssistant/blob/main/assets/docs/Agent.md). Choose the default full run or an individual task such as Daily Training. Manual and queued runs share your selection.
 
 Choose **Full run** and set **Account** to **Rotate all accounts** for the equivalent of `main --account all`. Manual and queued runs share the account selection.
 

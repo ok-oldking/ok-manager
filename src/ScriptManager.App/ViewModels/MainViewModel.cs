@@ -46,6 +46,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private CancellationTokenSource? _queueCts;
     private long _queueGeneration;
+    private readonly Dictionary<string, (ExecutionSessionMode Mode, CancellationTokenSource Stop)> _openedScripts = new(StringComparer.OrdinalIgnoreCase);
+    private bool _confirmingQueue;
+    private bool HasOpenChildScripts => _openedScripts.Values.Any(x => x.Mode == ExecutionSessionMode.ChildSession);
     private HashSet<string>? _activeQueueVisitedIds;
 
     /// <summary>Set while RunQueueAsync runs a single project from its card's Run button.</summary>
@@ -948,15 +951,39 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task StartScriptAsync(ScriptItemViewModel item)
+    private async Task StartScriptAsync(ScriptItemViewModel item, ExecutionSessionMode mode)
     {
         using var run = await _runHistoryStore.EnterRunAsync();
         if (_disposed) return;
-        if (!item.CanStart || item.IsSingleRun) return;
+        if (!item.CanStart || item.IsSingleRun || QueueVm.IsQueueRunning || _confirmingQueue) return;
+        if (ScriptsVm.Scripts.Any(item.SharesActiveScript)) return;
+        using var stop = new CancellationTokenSource();
+        if (!_openedScripts.TryAdd(item.Id, (mode, stop))) return;
+        QueueVm.OpenScriptCount = _openedScripts.Count;
+        item.IsScriptOpen = true;
+        try
+        {
+            await RunOpenScriptAsync(item, mode, stop.Token);
+        }
+        catch (Exception ex)
+        {
+            item.RunState = ScriptRunState.Error;
+            item.StatusMessage = Loc.Format("Main_ErrorFmt", ex.Message);
+            _logHub.LogError(item.Id, ex.Message, "运行器");
+        }
+        finally
+        {
+            _openedScripts.Remove(item.Id);
+            item.IsScriptOpen = false;
+            QueueVm.OpenScriptCount = _openedScripts.Count;
+            if (mode == ExecutionSessionMode.ChildSession &&
+                !QueueVm.IsQueueRunning && !QueueVm.IsSingleRunActive && !HasOpenChildScripts && !_pipeHost.HasRunningScripts)
+                await DisconnectChildSessionAsync();
+        }
+    }
 
-        var mode = item.OpenUiSessionMode;
-        if (mode == ExecutionSessionMode.ChildSession && !await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic: false))
-            return;
+    private async Task RunOpenScriptAsync(ScriptItemViewModel item, ExecutionSessionMode mode, CancellationToken ct)
+    {
 
         var modeText = ScriptItemViewModel.FormatSessionMode(mode);
         item.RunState = ScriptRunState.Running;
@@ -987,18 +1014,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ScriptRunResult result;
         try
         {
-            result = await _coordinator.RunAsync(item.Manifest, mode);
+            result = await _coordinator.RunAsync(item.Manifest, mode, cancellationToken: ct);
             await ScriptsVm.RecordReportAsync(item, result.ReportPath);
         }
         finally
         {
             if (showPreviewOnConnect is not null)
                 _childController.StateChanged -= showPreviewOnConnect;
-
-            if (mode == ExecutionSessionMode.ChildSession && !QueueVm.IsQueueRunning && !QueueVm.IsSingleRunActive && !_pipeHost.HasRunningScripts)
-            {
-                await DisconnectChildSessionAsync();
-            }
         }
 
         var endedAt = DateTimeOffset.Now;
@@ -1030,11 +1052,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task StopScriptAsync(ScriptItemViewModel item)
     {
         // A Run-button run goes through the queue runner: cancel it so it does not move on to the next target.
-        if (item.IsSingleRun)
-            _queueCts?.Cancel();
+        if (!item.CanStop) return;
         item.RunState = ScriptRunState.Stopping;
         item.StatusMessage = Loc.Get("Main_StoppingProcessTree");
-        await _coordinator.StopAsync(item.Id);
+        if (_openedScripts.TryGetValue(item.Id, out var opened))
+            await opened.Stop.CancelAsync();
+        else if (item.IsSingleRun && _queueCts is { } run)
+            await run.CancelAsync();
+        else
+            await _coordinator.StopAsync(item.Id);
     }
 
     /// <param name="isAutomatic">Started by a schedule or on start-up rather than by the user.</param>
@@ -1049,7 +1075,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         using var run = await _runHistoryStore.EnterRunAsync();
         if (_disposed) return;
-        if (QueueVm.IsQueueRunning) return;
+        if (_confirmingQueue || QueueVm.IsQueueRunning || QueueVm.ScriptsOnly || QueueVm.OpenScriptCount > 0) return;
         if (QueueVm.IsSingleRunActive)
         {
             if (isAutomatic)
@@ -1087,12 +1113,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if (HasRemainingChildSessionTarget(initialQueued) &&
-            !await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic))
+        _confirmingQueue = true;
+        try
         {
-            _runOnly = null;
-            return;
+            if (HasRemainingChildSessionTarget(initialQueued) &&
+                !await ConfirmMuMuBeforeChildSessionLogonAsync(isAutomatic))
+            {
+                _runOnly = null;
+                return;
+            }
         }
+        finally { _confirmingQueue = false; }
+
+        // The confirmation above can yield to another start command.
+        if (!QueueVm.CanLaunchTasks) { _runOnly = null; return; }
 
         // A manual task borrows the runner but must never change the project's daily queue status.
         void SetQueueStatus(ScriptItemViewModel item, QueueItemStatus status)
@@ -1622,7 +1656,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 parallelPhase = false;
 
                 if (usedChildSession && !HasRemainingChildSessionTarget(PendingInCardOrder()) &&
-                    !_pipeHost.HasRunningScripts)
+                    !HasOpenChildScripts && !_pipeHost.HasRunningScripts)
                 {
                     await DisconnectChildSessionAsync();
                     usedChildSession = false;
@@ -1669,7 +1703,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
                 if (usedChildSession &&
                     !HasRemainingChildSessionTarget(GetRemainingQueuedScripts(visited, usedChildSession, scheduledIds)) &&
-                    !_pipeHost.HasRunningScripts)
+                    !HasOpenChildScripts && !_pipeHost.HasRunningScripts)
                 {
                     await DisconnectChildSessionAsync();
                     usedChildSession = false;
@@ -1702,7 +1736,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             foreach (var owned in ownedEmulators.RemainingForShutdown)
                 await StopQueueEmulatorAsync(owned, EmulatorManagerService.LogScriptId);
             Exception? disconnectError = null;
-            if (usedChildSession && !_pipeHost.HasRunningScripts)
+            if (usedChildSession && !HasOpenChildScripts && !_pipeHost.HasRunningScripts)
             {
                 try { await DisconnectChildSessionAsync(); }
                 catch (Exception ex) when (scheduledSlot.HasValue) { disconnectError = ex; }
@@ -2513,7 +2547,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 ? SystemIdleService.GetIdleTime()
                 : TimeSpan.Zero;
 
-            var isAnyScriptBusy = ScriptsVm.Scripts.Any(s => s.IsBusy || s.IsRunning);
+            var isAnyScriptBusy = QueueVm.ScriptsOnly || ScriptsVm.Scripts.Any(s => s.IsBusy || s.IsRunning);
             var shouldRun = QueueAutoRunScheduler.ShouldTrigger(
                 mode,
                 _appStartedAt,
@@ -2574,7 +2608,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             var flows = batch.BuildFlows(completed.Contains, known.Contains);
             var skippedCompleted = flows.Count == 0 && batch.SelectProjects(_ => false).Overlaps(completed);
             batch.MarkFired();
-            if (flows.Count == 0 || stopped || QueueVm.IsStopping || QueueVm.IsSingleRunActive ||
+            if (flows.Count == 0 || QueueVm.ScriptsOnly || stopped || QueueVm.IsStopping || QueueVm.IsSingleRunActive ||
                 (_appendPlans is null && (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))))
             {
                 await StateStore.SaveAsync(AppState);
@@ -2636,6 +2670,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         await SchedulingVm.SaveNowAsync();
         PowerCountdownVm.CancelIfActive();
         _queueCts?.Cancel();
+        foreach (var opened in _openedScripts.Values.ToArray())
+            opened.Stop.Cancel();
         await _coordinator.StopAllAsync();
         await _childController.DisconnectAsync();
     }

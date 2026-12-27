@@ -160,7 +160,7 @@ public partial class ScriptsViewModel : ViewModelBase
 
     public Func<ScriptItemViewModel, Task>? CheckUpdateHandler { get; set; }
     public Func<ScriptItemViewModel, Task<InstallResult>>? InstallOrUpdateHandler { get; set; }
-    public Func<ScriptItemViewModel, Task>? StartScriptHandler { get; set; }
+    public Func<ScriptItemViewModel, ExecutionSessionMode, Task>? StartScriptHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? RunTasksHandler { get; set; }
     public Func<ScriptItemViewModel, Task>? StopScriptHandler { get; set; }
     public Func<Task>? RefreshEmulatorsHandler { get; set; }
@@ -884,12 +884,12 @@ public partial class ScriptsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task StartScriptAsync(ScriptItemViewModel? item)
     {
         if (item is not null && StartScriptHandler is not null)
         {
-            await StartScriptHandler(item);
+            await StartScriptHandler(item, item.OpenUiSessionMode);
         }
     }
 
@@ -903,7 +903,7 @@ public partial class ScriptsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task StopScriptAsync(ScriptItemViewModel? item)
     {
         if (item is not null && StopScriptHandler is not null)
