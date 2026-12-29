@@ -650,6 +650,10 @@ internal static partial class Translations
         ["Main_ProjectReady"] = "「{0}」已就绪（{1}）。",
         ["Main_InstallCancelled"] = "已取消安装。",
         ["Main_InstallCancelledStatus"] = "{0}: 已取消安装。",
+        ["Git_PreviousCommit"] = "当前 Git 提交与更新前一致（{0}）。",
+        ["Git_RecoveryUnconfirmed"] = "未能确认 Git 已恢复。请核对当前分支和提交后再运行。",
+        ["Git_CheckDependencies"] = "虚拟环境可能已变化，请检查依赖后再运行。",
+        ["Git_CheckoutChanged"] = "Git 分支、提交或文件状态与预期不符。",
         ["Main_InstallFailedFmt"] = "安装失败: {0}",
         ["Main_InstallFailedStatus"] = "{0}: 安装失败。",
         ["Main_RunningInMode"] = "正在{0}中运行...",

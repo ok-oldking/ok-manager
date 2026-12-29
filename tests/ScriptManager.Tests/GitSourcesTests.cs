@@ -1,3 +1,4 @@
+using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 using ScriptManager.Core.Services;
 
@@ -130,8 +131,141 @@ public sealed class GitSourcesTests : IDisposable
         Assert.NotNull(ManifestService.ValidateSource(new DownloadSource { Type = DownloadSourceType.GitCheckout }));
     }
 
+    private sealed class GitTheoryAttribute : TheoryAttribute
+    {
+        public GitTheoryAttribute()
+        {
+            if (!GitCli.IsAvailable()) Skip = "Requires Git for Windows.";
+        }
+    }
+
+    [GitTheory]
+    [InlineData(false, "ok")]
+    [InlineData(true, "ok")]
+    [InlineData(false, "restore")]
+    [InlineData(true, "restore")]
+    [InlineData(false, "lock")]
+    [InlineData(true, "lock")]
+    [InlineData(false, "cancel")]
+    [InlineData(true, "cancel-lock")]
+    [InlineData(false, "staged")]
+    [InlineData(false, "switched")]
+    [InlineData(false, "compete")]
+    [InlineData(false, "ignored")]
+    [InlineData(true, "ignored")]
+    [InlineData(false, "requirements")]
+    public async Task GitUpdate_ReportsOnlyVerifiedRecovery(bool detached, string scenario)
+    {
+        // Two local snapshots. No clone, fetch, credentials, Python execution or package downloads.
+        var dir = Directory.CreateDirectory(Path.Combine(_tempRoot, "checkout")).FullName;
+        string At(string file) => Path.Combine(dir, file);
+        Task<string> Git(params string[] args) => GitCli.CheckedAsync(dir, args);
+        await Git("init", "--quiet", "--template=", "--initial-branch=qa");
+        await Git("config", "core.hooksPath", ".git/no-hooks");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        File.WriteAllText(At("main.py"), "old\n");
+        File.WriteAllText(At("local.txt"), "old copy\n");
+        await Git("add", "-f", "main.py", "local.txt");
+        await Git("commit", "--quiet", "--no-gpg-sign", "-m", "old");
+        var old = await Git("rev-parse", "HEAD");
+        File.WriteAllText(At("main.py"), "new\n");
+        File.Delete(At("local.txt"));
+        File.WriteAllText(At(".gitmodules"), "");
+        if (scenario == "requirements")
+            File.WriteAllText(At("pyappify.yml"), "profiles:\n  - requirements: missing.txt\n");
+        await Git("add", "-f", "-A");
+        await Git("commit", "--quiet", "--no-gpg-sign", "-m", "new");
+        var next = await Git("rev-parse", "HEAD");
+        await Git("update-ref", "refs/tags/v2.0", next);
+        if (detached) await Git("checkout", "-q", "--detach", old);
+        else
+        {
+            await Git("remote", "add", "origin", ".");
+            await Git("update-ref", "refs/remotes/origin/qa", next);
+            await Git("branch", "--set-upstream-to=origin/qa");
+            await Git("reset", "--keep", old);
+        }
+
+        Directory.CreateDirectory(At(".venv/Scripts"));
+        File.WriteAllText(At(".venv/Scripts/python.exe"), "");
+        File.WriteAllText(At("notes.txt"), "user notes");
+        string? competing = null;
+        if (scenario == "compete")
+        {
+            var tree = await Git("rev-parse", "HEAD^{tree}");
+            competing = await Git("commit-tree", tree, "-p", next, "-m", "another writer");
+            Directory.CreateDirectory(At(".git/no-hooks"));
+            File.WriteAllText(At(".git/no-hooks/post-checkout"),
+                $"#!/bin/sh\ngit update-ref refs/heads/qa {competing} {next}\n");
+        }
+        using var cts = new CancellationTokenSource();
+        using var logs = new LogHubService(new AppPaths(_tempRoot));
+        var progress = new InlineProgress(report =>
+        {
+            if (report.Percentage != 35 || scenario is "ok" or "requirements") return;
+            if (scenario.EndsWith("lock")) File.WriteAllText(At(".git/index.lock"), "other writer");
+            if (scenario == "staged")
+            {
+                File.WriteAllText(At("main.py"), "user edit");
+                Git("add", "main.py").GetAwaiter().GetResult();
+            }
+            if (scenario == "switched") Git("checkout", "-q", "-b", "other").GetAwaiter().GetResult();
+            if (scenario == "ignored")
+            {
+                Directory.CreateDirectory(At(".git/info"));
+                File.WriteAllText(At(".git/info/exclude"), "local.txt\n");
+                File.WriteAllText(At("local.txt"), "user file");
+            }
+            if (scenario.StartsWith("cancel")) cts.Cancel();
+            cts.Token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Dependency sync failed");
+        });
+
+        var manifest = new ScriptManifest { Id = "fixture", InstallDirectory = dir };
+        var error = await Record.ExceptionAsync(() => new GitCheckoutService(logs).UpdateAsync(
+            manifest, new ReleaseInfo { TagName = "v2.0" }, progress, cts.Token));
+        Assert.Equal("user notes", File.ReadAllText(At("notes.txt")));
+        Assert.Equal(scenario is "restore" or "cancel" or "requirements" or "compete" ? old : next, await Git("rev-parse", "HEAD"));
+        Assert.Equal(scenario.StartsWith("cancel"), error is OperationCanceledException);
+        Assert.Equal(scenario == "ok", error is null);
+        Assert.Equal(scenario is not ("restore" or "cancel" or "requirements" or "ok"),
+            error is GitCheckoutRecoveryException || error?.InnerException is GitCheckoutRecoveryException);
+        if (scenario is "lock" or "cancel-lock" or "staged" or "switched" or "ignored" or "compete")
+        {
+            Assert.Contains(Loc.Get("Git_RecoveryUnconfirmed"), error!.Message);
+            Assert.DoesNotContain(Loc.Format("Git_PreviousCommit", old[..12]), error.Message);
+        }
+        if (scenario is "restore" or "requirements")
+            Assert.Contains(Loc.Format("Git_PreviousCommit", old[..12]), error!.Message);
+        if (scenario == "requirements") Assert.DoesNotContain(Loc.Get("Git_CheckDependencies"), error!.Message);
+        if (competing is not null)
+        {
+            Assert.Empty(await Git("branch", "--show-current"));
+            Assert.Equal(competing, await Git("rev-parse", "refs/heads/qa"));
+        }
+        if (scenario == "staged") Assert.Equal("user edit", await Git("show", ":main.py"));
+        if (scenario == "switched") Assert.Equal("other", await Git("branch", "--show-current"));
+        if (scenario == "ignored") Assert.Equal("user file", File.ReadAllText(At("local.txt")));
+        if (scenario.EndsWith("lock")) Assert.Equal("other writer", File.ReadAllText(At(".git/index.lock")));
+    }
+
+    private sealed class InlineProgress(Action<InstallProgressReport> report) : IProgress<InstallProgressReport>
+    {
+        public void Report(InstallProgressReport value) => report(value);
+    }
+
     public void Dispose()
     {
-        try { Directory.Delete(_tempRoot, recursive: true); } catch { }
+        try
+        {
+            // Git marks loose objects read-only on Windows.
+            var objects = Path.Combine(_tempRoot, "checkout", ".git", "objects");
+            if (Directory.Exists(objects))
+                foreach (var file in Directory.EnumerateFiles(objects, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(_tempRoot, recursive: true);
+        }
+        catch { }
     }
 }

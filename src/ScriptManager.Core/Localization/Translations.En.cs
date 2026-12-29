@@ -650,6 +650,10 @@ internal static partial class Translations
         ["Main_ProjectReady"] = "\"{0}\" is ready ({1}).",
         ["Main_InstallCancelled"] = "Installation cancelled.",
         ["Main_InstallCancelledStatus"] = "{0}: Installation cancelled.",
+        ["Git_PreviousCommit"] = "Git is at the previous commit {0}.",
+        ["Git_RecoveryUnconfirmed"] = "Could not confirm Git recovery. Check the current branch and commit before running.",
+        ["Git_CheckDependencies"] = "The virtual environment may have changed. Check dependencies before running.",
+        ["Git_CheckoutChanged"] = "The Git branch, commit or working tree does not match the expected state.",
         ["Main_InstallFailedFmt"] = "Installation failed: {0}",
         ["Main_InstallFailedStatus"] = "{0}: Installation failed.",
         ["Main_RunningInMode"] = "Running in {0}...",

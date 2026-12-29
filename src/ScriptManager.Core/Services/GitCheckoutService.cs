@@ -1,7 +1,12 @@
 using System.Text.RegularExpressions;
+using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 
 namespace ScriptManager.Core.Services;
+
+/// <summary>Updating this checkout failed and it may no longer be safe to run automatically.</summary>
+public sealed class GitCheckoutRecoveryException(string message, Exception cause)
+    : InvalidOperationException(message, cause);
 
 /// <summary>The pyappify.yml profile values a checkout runs and installs with.</summary>
 public sealed record PyAppifyProfile(
@@ -18,7 +23,7 @@ public sealed record PyAppifyProfile(
 /// <item>refuse to update while tracked files have local changes;</item>
 /// <item>on a branch, fast-forward it to its upstream; on a detached version tag, move to the newest release tag;</item>
 /// <item>run <c>pip install</c> with the profile's requirements and pip_args when they changed;</item>
-/// <item>roll back to the previous commit when the dependency sync fails or is cancelled.</item>
+/// <item>attempt to restore the Git commit on failure or cancellation, without rolling back pip.</item>
 /// </list>
 /// Python comes from the checkout's own virtual environment (.venv / venv / env).
 /// </summary>
@@ -244,26 +249,29 @@ public sealed partial class GitCheckoutService
             throw new InvalidOperationException("仓库中已跟踪的文件有本地修改，请先提交或暂存（git stash）后再更新。");
         }
 
-        var oldCommit = (await GitCheckedAsync(checkout, new[] { "rev-parse", "HEAD" }, ct).ConfigureAwait(false)).Trim();
+        var oldCommit = await CommitAsync(checkout, "HEAD", ct).ConfigureAwait(false);
         var branch = await CurrentBranchAsync(checkout, ct).ConfigureAwait(false);
         var oldProfile = ReadProfile(checkout);
         var oldRequirements = ReadRequirementsContent(checkout, oldProfile);
 
+        var revision = branch is null ? "refs/tags/" + target.TagName
+            : await UpstreamAsync(checkout, ct).ConfigureAwait(false)
+              ?? throw new InvalidOperationException($"分支 {branch} 没有设置上游分支，无法更新。");
+        var nextCommit = await CommitAsync(checkout, revision, ct).ConfigureAwait(false);
+        string? appliedCommit = null;
+        var checkDependencies = false;
         progress?.Report(new InstallProgressReport("正在更新代码", 20, Detail: target.TagName));
         try
         {
-            if (branch is not null)
-            {
-                _logs.LogInfo(manifest.Id, $"git merge --ff-only（分支 {branch}）", "Git");
-                var upstream = await UpstreamAsync(checkout, ct).ConfigureAwait(false)
-                               ?? throw new InvalidOperationException($"分支 {branch} 没有设置上游分支，无法更新。");
-                await GitCheckedAsync(checkout, new[] { "merge", "--ff-only", upstream }, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                _logs.LogInfo(manifest.Id, $"git checkout {target.TagName}", "Git");
-                await GitCheckedAsync(checkout, new[] { "checkout", "--quiet", "refs/tags/" + target.TagName }, ct).ConfigureAwait(false);
-            }
+            var args = branch is not null
+                ? new[] { "merge", "--ff-only", "--no-overwrite-ignore", nextCommit }
+                : new[] { "checkout", "--quiet", "--no-overwrite-ignore", "--detach", nextCommit };
+            _logs.LogInfo(manifest.Id, branch is not null
+                ? $"git merge --ff-only（分支 {branch}）" : $"git checkout {target.TagName}", "Git");
+            if (await CleanHeadAsync(checkout, branch, ct).ConfigureAwait(false) != oldCommit)
+                throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+            await GitCheckedAsync(checkout, args, ct).ConfigureAwait(false);
+            appliedCommit = nextCommit;
 
             if (File.Exists(Path.Combine(checkout, ".gitmodules")))
             {
@@ -273,7 +281,8 @@ public sealed partial class GitCheckoutService
 
             var newProfile = ReadProfile(checkout);
             var newRequirements = ReadRequirementsContent(checkout, newProfile);
-            var python = await EnsureVenvAsync(manifest.Id, checkout, newProfile, progress, ct).ConfigureAwait(false);
+            var python = await EnsureVenvAsync(manifest.Id, checkout, newProfile, progress, ct,
+                () => checkDependencies = true).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(newProfile.Requirements))
             {
@@ -283,37 +292,86 @@ public sealed partial class GitCheckoutService
                      || newProfile.PipArgs != oldProfile.PipArgs
                      || newRequirements != oldRequirements)
             {
-                await PipInstallAsync(manifest.Id, checkout, python, newProfile, progress, ct).ConfigureAwait(false);
+                await PipInstallAsync(manifest.Id, checkout, python, newProfile, progress, ct,
+                    () => checkDependencies = true).ConfigureAwait(false);
             }
             else
             {
                 _logs.LogInfo(manifest.Id, "依赖未变化，跳过 pip。", "Git");
             }
+
+            if (await CleanHeadAsync(checkout, branch, ct).ConfigureAwait(false) != nextCommit)
+                throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
         }
         catch (Exception ex)
         {
-            await RollbackAsync(manifest.Id, checkout, oldCommit, branch).ConfigureAwait(false);
+            var restored = await RollbackAsync(manifest.Id, checkout, oldCommit, branch, appliedCommit).ConfigureAwait(false);
+            var detail = restored ? Loc.Format("Git_PreviousCommit", oldCommit[..Math.Min(12, oldCommit.Length)]) : Loc.Get("Git_RecoveryUnconfirmed");
+            if (checkDependencies) detail += " " + Loc.Get("Git_CheckDependencies");
+            if (!restored || checkDependencies)
+            {
+                var failure = new GitCheckoutRecoveryException($"{ex.Message} {detail}", ex);
+                if (ex is OperationCanceledException cancelled)
+                    throw new OperationCanceledException(failure.Message, failure, cancelled.CancellationToken);
+                throw failure;
+            }
             if (ex is OperationCanceledException) throw;
-            throw new InvalidOperationException($"{ex.Message}（已回滚到更新前的版本）", ex);
+            throw new InvalidOperationException($"{ex.Message} {detail}", ex);
         }
 
         progress?.Report(new InstallProgressReport("完成", 100, Detail: $"已更新到 {target.TagName}"));
     }
 
-    private async Task RollbackAsync(string scriptId, string checkout, string oldCommit, string? branch)
+    private static async Task<string> CommitAsync(string checkout, string revision, CancellationToken ct)
+        => (await GitCheckedAsync(checkout, ["rev-parse", "--verify", revision + "^{commit}"], ct).ConfigureAwait(false)).Trim();
+
+    private static async Task<string> CleanHeadAsync(string checkout, string? branch, CancellationToken ct)
     {
+        var status = await GitCheckedAsync(checkout, ["status", "--porcelain", "--untracked-files=no"], ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(status) || await CurrentBranchAsync(checkout, ct).ConfigureAwait(false) != branch)
+            throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+        return await CommitAsync(checkout, "HEAD", ct).ConfigureAwait(false);
+    }
+
+    private async Task<bool> RollbackAsync(string scriptId, string checkout, string oldCommit, string? branch, string? appliedCommit)
+    {
+        // A stop request must not cancel recovery. A stuck Git process must not hold the queue indefinitely.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
         try
         {
-            // Uncancellable: leave the checkout where it was.
-            var args = branch is not null
-                ? new[] { "reset", "--keep", oldCommit }
-                : new[] { "checkout", "--quiet", oldCommit };
-            await GitCheckedAsync(checkout, args, CancellationToken.None).ConfigureAwait(false);
-            _logs.LogWarning(scriptId, $"已回滚到 {oldCommit[..Math.Min(12, oldCommit.Length)]}。", "Git");
+            var current = await CleanHeadAsync(checkout, branch, ct).ConfigureAwait(false);
+            if (current != oldCommit)
+            {
+                // Refuse observed branch switches, new commits or edits made during dependency sync.
+                if (current != appliedCommit)
+                    throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+                // Detach without overwriting local files. Move only our original ref, and only if
+                // it still has the commit we applied. A partial rollback can leave HEAD detached.
+                await GitCheckedAsync(checkout,
+                    ["checkout", "--quiet", "--no-overwrite-ignore", "--detach", oldCommit], ct).ConfigureAwait(false);
+                if (branch is not null)
+                {
+                    if (await CleanHeadAsync(checkout, null, ct).ConfigureAwait(false) != oldCommit)
+                        throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+                    var original = "refs/heads/" + branch;
+                    await GitCheckedAsync(checkout, ["update-ref", "--no-deref", original, oldCommit, current], ct).ConfigureAwait(false);
+                    if (await CommitAsync(checkout, original, ct).ConfigureAwait(false) != oldCommit ||
+                        await CleanHeadAsync(checkout, null, ct).ConfigureAwait(false) != oldCommit)
+                        throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+                    await GitCheckedAsync(checkout,
+                        ["checkout", "--quiet", "--no-overwrite-ignore", "--no-guess", branch, "--"], ct).ConfigureAwait(false);
+                }
+                if (await CleanHeadAsync(checkout, branch, ct).ConfigureAwait(false) != oldCommit)
+                    throw new InvalidOperationException(Loc.Get("Git_CheckoutChanged"));
+            }
+            _logs.LogWarning(scriptId, Loc.Format("Git_PreviousCommit", oldCommit[..Math.Min(12, oldCommit.Length)]), "Git");
+            return true;
         }
         catch (Exception ex)
         {
-            _logs.LogError(scriptId, $"回滚失败: {ex.Message}", "Git");
+            _logs.LogError(scriptId, $"{Loc.Get("Git_RecoveryUnconfirmed")} {MirrorChyanService.SanitizeLogMessage(ex.Message)}", "Git");
+            return false;
         }
     }
 
@@ -322,7 +380,8 @@ public sealed partial class GitCheckoutService
         string checkout,
         PyAppifyProfile profile,
         IProgress<InstallProgressReport>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action? starting = null)
     {
         var existing = FindVenvPython(checkout);
         if (existing is not null) return existing;
@@ -342,6 +401,8 @@ public sealed partial class GitCheckoutService
             try
             {
                 _logs.LogInfo(scriptId, $"{file} {string.Join(' ', args)}", "Python");
+                ct.ThrowIfCancellationRequested();
+                starting?.Invoke();
                 var result = await ProcessRunner.RunAsync(file, args, checkout, environment: UpdateProxy.Shared.EnvironmentForUpdate(), cancellationToken: ct).ConfigureAwait(false);
                 if (result.ExitCode == 0 && FindVenvPython(checkout) is { } python)
                     return python;
@@ -363,7 +424,8 @@ public sealed partial class GitCheckoutService
         string python,
         PyAppifyProfile profile,
         IProgress<InstallProgressReport>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action? starting = null)
     {
         if (string.IsNullOrWhiteSpace(profile.Requirements))
         {
@@ -389,6 +451,8 @@ public sealed partial class GitCheckoutService
         progress?.Report(new InstallProgressReport("正在安装依赖（pip）", 60, Detail: profile.Requirements));
         _logs.LogInfo(scriptId, $"pip install {string.Join(' ', args.Skip(3))}", "pip");
 
+        ct.ThrowIfCancellationRequested();
+        starting?.Invoke();
         var result = await ProcessRunner.RunAsync(
             python, args, checkout,
             environment: UpdateProxy.Shared.EnvironmentForUpdate(),
@@ -427,8 +491,12 @@ public sealed partial class GitCheckoutService
 
     private static async Task<string?> CurrentBranchAsync(string checkout, CancellationToken ct)
     {
-        var result = await GitAsync(checkout, new[] { "symbolic-ref", "--quiet", "--short", "HEAD" }, ct: ct).ConfigureAwait(false);
-        return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StdOut) ? result.StdOut.Trim() : null;
+        var result = await GitAsync(checkout, ["symbolic-ref", "--quiet", "HEAD"], ct).ConfigureAwait(false);
+        if (result.ExitCode == 1) return null; // detached HEAD
+        const string heads = "refs/heads/";
+        if (result.ExitCode != 0 || !result.StdOut.StartsWith(heads, StringComparison.Ordinal))
+            throw new InvalidOperationException($"git symbolic-ref 失败: {Last(result.CombinedOutput)}");
+        return result.StdOut.Trim()[heads.Length..];
     }
 
     private static async Task<string?> UpstreamAsync(string checkout, CancellationToken ct)
