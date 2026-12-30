@@ -137,6 +137,7 @@ public sealed class AppState : IJsonOnDeserialized
             times is null || times.Any(t => t?.Tasks is null);
         if (InvalidTimes(Scheduling.Times) || Scheduling.Groups is null ||
             Scheduling.Groups.Any(g => g is null || g.Steps is null || g.Steps.Any(step => step is null) ||
+                (g.Mode == PlanMode.Legacy && (g.ProjectIds is null || g.ProjectIds.Any(id => id is null))) ||
                 InvalidTimes(g.Times) || InvalidTimes(g.InactiveTimes)))
             throw new JsonException("Invalid schedule entry.");
 
