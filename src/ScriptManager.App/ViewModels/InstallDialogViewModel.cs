@@ -11,6 +11,11 @@ public sealed record InstallResult(bool Succeeded, bool Cancelled, string? Error
     public static readonly InstallResult Success = new(true, false, null);
     public static readonly InstallResult WasCancelled = new(false, true, null);
     public static InstallResult Failed(string error) => new(false, false, error);
+    public static InstallResult Failed(string error, Exception cause, CancellationToken ct) => Failed(error) with
+    {
+        Cancelled = cause is OperationCanceledException && ct.IsCancellationRequested,
+        SkipQueueRun = cause is GitCheckoutRecoveryException || cause.InnerException is GitCheckoutRecoveryException
+    };
     public bool SkipQueueRun { get; init; }
 }
 

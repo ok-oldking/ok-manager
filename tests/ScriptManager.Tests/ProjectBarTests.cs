@@ -171,6 +171,47 @@ public sealed class ProjectBarTests : IDisposable
     }
 
     [Fact]
+    public async Task QueueSkipsOnlyProjectsSharingTheUnverifiedCheckout()
+    {
+        ScriptItemViewModel Project(string id, string folder)
+        {
+            var manifest = new ScriptManifest
+            {
+                Id = id, Name = id, InstallDirectory = folder, Executable = "sample.exe",
+                Source = new DownloadSource { Type = DownloadSourceType.GitCheckout }
+            };
+            Directory.CreateDirectory(_paths.ResolveInstallDirectory(manifest));
+            File.WriteAllText(_paths.ResolveExecutablePath(manifest), "");
+            return new ScriptItemViewModel(manifest, new InstalledScriptState { QueueTask = "" }, _paths);
+        }
+
+        var first = Project("failure", "checkout");
+        var alias = Project("same", Path.Combine("CHECKOUT", ".") + Path.DirectorySeparatorChar);
+        var other = Project("other", "checkout-other");
+        var pending = new List<ScriptItemViewModel> { first, alias, other };
+        var failures = new QueueGitFailures();
+        Assert.All(pending, item => Assert.NotEqual(QueueEnvironment.None, failures.EnvironmentsFor(item)));
+
+        var cause = new GitCheckoutRecoveryException("unverified", new InvalidOperationException());
+        Assert.True(failures.Record(first, InstallResult.Failed(cause.Message, cause, CancellationToken.None)));
+        Assert.False(failures.Record(other, InstallResult.Failed("safe fallback")));
+        Assert.Contains(cause.Message, failures.ErrorFor(first));
+        Assert.Equal(failures.ErrorFor(first), failures.ErrorFor(alias));
+        Assert.Null(failures.ErrorFor(other));
+
+        await ParallelQueue.RunAsync<ScriptItemViewModel>(QueueEnvironment.All, () => pending,
+            failures.EnvironmentsFor, item =>
+            {
+                Assert.Same(other, item);
+                Assert.True(pending.Remove(item));
+                return Task.CompletedTask;
+            }, () => true, _ => throw new InvalidOperationException(), CancellationToken.None);
+
+        Assert.Equal([first, alias], pending);
+        Assert.Null(new QueueGitFailures().ErrorFor(alias));
+    }
+
+    [Fact]
     public async Task EmulatorOnlyWarningFollowsDiscoveredTargetsWithoutBlockingOtherProjects()
     {
         var desktop = new ScriptItemViewModel(_manifest, new InstalledScriptState { QueueTask = "" }, _paths);
