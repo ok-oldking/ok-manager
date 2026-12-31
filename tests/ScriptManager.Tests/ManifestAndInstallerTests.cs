@@ -39,6 +39,10 @@ public sealed class ManifestAndInstallerTests : IDisposable
         var maaspQueue = ManifestService.CreateQueueRunManifest(maasp);
         Assert.Equal("MaaSilverPalace.exe", maaspQueue.Executable);
         Assert.Equal("--autostart --quit-after-run", maaspQueue.Arguments);
+        Assert.NotNull(maaspQueue.FailureLogPattern);
+        Assert.Matches(maaspQueue.FailureLogPattern!, "任务启动失败: 没有启用的任务");
+        Assert.Matches(maaspQueue.FailureLogPattern!, "预任务执行失败：预任务退出码：1");
+        Assert.DoesNotMatch(maaspQueue.FailureLogPattern!, "任务完成");
     }
 
     [Fact]
