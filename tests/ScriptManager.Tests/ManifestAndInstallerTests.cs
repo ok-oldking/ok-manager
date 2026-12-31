@@ -33,6 +33,12 @@ public sealed class ManifestAndInstallerTests : IDisposable
         Assert.Empty(result.Errors);
         Assert.Contains(result.Manifests, m => m.Id == "maa" && m.SupportsChildSession && m.SupportsEmulator && !m.DesktopTargetEnabledByDefault);
         Assert.Contains(result.Manifests, m => m.Id == "okww" && m.Source.Type == DownloadSourceType.MirrorChyan && m.Source.ResourceId == "okww" && m.SupportsChildSession && m.DefaultSessionMode == ExecutionSessionMode.ChildSession);
+        var maasp = Assert.Single(result.Manifests, m => m.Id == "maasp");
+        Assert.Equal("MaaSilverPalace.exe", maasp.Executable);
+        Assert.False(maasp.GetDownloadSources().Single(s => s.Type == DownloadSourceType.GitHubRelease).IncludePrereleases);
+        var maaspQueue = ManifestService.CreateQueueRunManifest(maasp);
+        Assert.Equal("MaaSilverPalace.exe", maaspQueue.Executable);
+        Assert.Equal("--autostart --quit-after-run", maaspQueue.Arguments);
     }
 
     [Fact]
