@@ -35,7 +35,7 @@ Keep your daily game scripts in one place: install with one click, update automa
 | Silver Palace | [MaaSP](https://maasp.arsvine.com/) | Heaven Burns Red | [OK-HBR](https://github.com/HSLix/ok-hbr) |
 | Any game | [Custom script](getting-started.md#add-a-custom-script) | | |
 
-Every project except M9A, MaaFgo, MRA, MaaAutoNaruto, NKAS, ALAS, AzurPilot, BAAH and MaaSP can run in a [child session](child-session.md); for MAA, MAA_Punish and Maa_bbb, that means their PC clients.
+Every project except M9A, MaaFgo, MRA, MaaAutoNaruto, NKAS, ALAS, AzurPilot and BAAH can run in a [child session](child-session.md); for MAA, MAA_Punish and Maa_bbb, that means their PC clients.
 
 Your script is not listed? [Add it as a custom script](getting-started.md#add-a-custom-script).
 

@@ -49,7 +49,7 @@
 | <img src="scripts/icons/maasp.png" width="40" alt=""> | 白银之城 | [MaaSP](https://maasp.arsvine.com/) | <img src="scripts/icons/ok-hbr.png" width="40" alt=""> | 炽焰天穹 | [OK-HBR](https://github.com/HSLix/ok-hbr) |
 | ➕ | 任意游戏 | [自定义脚本](docs/getting-started.md#添加自定义脚本) | | | |
 
-除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS、AzurPilot、BAAH 与 MaaSP 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
+除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS、AzurPilot 与 BAAH 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
 
 列表里没有你的脚本？可以[添加自定义脚本](#添加自定义脚本)。
 
