@@ -35,6 +35,8 @@ public sealed class ManifestAndInstallerTests : IDisposable
         Assert.Contains(result.Manifests, m => m.Id == "okww" && m.Source.Type == DownloadSourceType.MirrorChyan && m.Source.ResourceId == "okww" && m.SupportsChildSession && m.DefaultSessionMode == ExecutionSessionMode.ChildSession);
         var maasp = Assert.Single(result.Manifests, m => m.Id == "maasp");
         Assert.Equal("MaaSilverPalace.exe", maasp.Executable);
+        Assert.True(maasp.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, maasp.DefaultSessionMode);
         Assert.False(maasp.GetDownloadSources().Single(s => s.Type == DownloadSourceType.GitHubRelease).IncludePrereleases);
         var maaspQueue = ManifestService.CreateQueueRunManifest(maasp);
         Assert.Equal("MaaSilverPalace.exe", maaspQueue.Executable);

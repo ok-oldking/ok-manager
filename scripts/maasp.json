@@ -45,6 +45,6 @@
     "process": "SilverPalaceClient-Win64-Shipping.exe"
   },
   "requiresAdmin": true,
-  "supportsChildSession": false,
+  "supportsChildSession": true,
   "defaultSessionMode": "MainDesktop"
 }
