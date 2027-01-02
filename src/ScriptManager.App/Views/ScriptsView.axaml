@@ -542,6 +542,11 @@
                                                           SelectedItem="{Binding SelectedQueueTimeoutOption}"
                                                           AutomationProperties.Name="{Binding [Scripts_QueueTimeoutTooltip], Source={x:Static loc:Loc.Instance}}"
                                                           ToolTip.Tip="{Binding [Scripts_QueueTimeoutTooltip], Source={x:Static loc:Loc.Instance}}" />
+                                                <ComboBox MinWidth="140" VerticalAlignment="Center"
+                                                          ItemsSource="{Binding DailyResetOptions}"
+                                                          SelectedIndex="{Binding DailyResetIndex, Mode=TwoWay}"
+                                                          AutomationProperties.Name="{Binding [Settings_DailyResetTitle], Source={x:Static loc:Loc.Instance}}"
+                                                          ToolTip.Tip="{Binding [Scripts_ResetTooltip], Source={x:Static loc:Loc.Instance}}" />
                                                 <ComboBox Width="140"
                                                           VerticalAlignment="Center"
                                                           IsVisible="{Binding ShowResolution}"

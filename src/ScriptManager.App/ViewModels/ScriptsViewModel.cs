@@ -318,6 +318,7 @@ public partial class ScriptsViewModel : ViewModelBase
     /// <summary>Fired when the user changes a project's queue membership.</summary>
     public event Action<ScriptItemViewModel>? QueueItemSelectionChanged;
     public event Action<string>? ProjectRemoved;
+    public event Action? DailyResetHourChanged;
 
     /// <summary>Projects included in the queue, in card order.</summary>
     public IReadOnlyList<ScriptItemViewModel> QueuedScripts => Scripts.Where(s => s.IsInQueue).ToList();
@@ -405,6 +406,11 @@ public partial class ScriptsViewModel : ViewModelBase
                     // After the switch has finished handling its click, not in the middle of it.
                     Dispatcher.UIThread.Post(() => _ = PlaceByQueueAsync(item));
                     await SaveScriptStateAsync(item);
+                    break;
+                case nameof(ScriptItemViewModel.DailyResetHour):
+                    if (item.IsRefreshingQueueOptions) break;
+                    await SaveScriptStateAsync(item);
+                    DailyResetHourChanged?.Invoke();
                     break;
                 case nameof(ScriptItemViewModel.SelectedQueueTaskOption):
                 case nameof(ScriptItemViewModel.SelectedMarch7thAccount):
@@ -1081,6 +1087,7 @@ public partial class ScriptsViewModel : ViewModelBase
         state.QueueTask = item.QueueTaskStateValue;
         state.QueueResize = item.QueueResizeStateValue;
         state.QueueTimeoutMinutes = item.QueueTimeoutStateValue;
+        state.DailyResetHour = item.DailyResetHour;
         state.AutoUpdateBeforeQueue = item.CanDownload && item.AutoUpdateBeforeQueue;
 
         await _stateStore.SaveAsync(_appState);

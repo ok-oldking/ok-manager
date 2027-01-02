@@ -293,6 +293,9 @@ internal static partial class Translations
         ["Queue_StartBlockedTip"] = "有项目正在单独运行，结束后才能开始队列",
         ["Queue_StopTip"] = "停止正在运行的项目，并取消队列中剩余的项目",
         ["Scripts_QueueTimeoutTooltip"] = "超过此时间后终止任务",
+        ["Scripts_ResetInherit"] = "刷新跟随全局",
+        ["Scripts_ResetHour"] = "每日 {0} 刷新",
+        ["Scripts_ResetTooltip"] = "按本机时间划分此项目的今日状态和「每天成功一次」周期，补跑也遵循此设置。",
         ["Scripts_QueueTimeoutNoLimit"] = "不限时",
         ["Scripts_QueueTimeoutMinutes"] = "超时 {0} 分钟",
         ["Scripts_QueueTimeoutHours"] = "超时 {0} 小时",
@@ -572,7 +575,7 @@ internal static partial class Translations
         ["Settings_ScreenshotInterval"] = "截图间隔",
         ["Settings_StuckThreshold"] = "多久无变化算卡住",
         ["Settings_DailyResetTitle"] = "每日刷新时间",
-        ["Settings_DailyResetDesc"] = "按本机时间界定「今日」，用于运行报告按日分组及项目列表显示今日最近一次运行状态（默认每天 05:00 刷新）。",
+        ["Settings_DailyResetDesc"] = "按本机时间为运行报告分组，并作为项目的默认刷新时间。可在项目卡片的「更多」中单独设置。",
         ["Settings_GameGpuTitle"] = "游戏显卡",
         ["Settings_GameGpuDesc"] = "一键设置所有已支持游戏的 Windows 图形首选项（设置 → 系统 → 屏幕 → 显示卡）。主桌面和子会话都生效，无论游戏由哪个启动器启动，下次启动游戏时生效。「让 Windows 决定」会让每个桌面的游戏使用驱动该桌面屏幕的显卡，避免画面在显卡之间复制。在应用启动和修改此选项时检查；Windows 已有该游戏的设置，或当时游戏正在运行，即可识别。",
         ["Settings_GameGpuUnchanged"] = "不修改",

@@ -293,6 +293,9 @@ internal static partial class Translations
         ["Queue_StartBlockedTip"] = "有專案正在單獨執行，結束後才能開始佇列",
         ["Queue_StopTip"] = "停止正在執行的專案，並取消佇列中剩餘的專案",
         ["Scripts_QueueTimeoutTooltip"] = "超過此時間後終止任務",
+        ["Scripts_ResetInherit"] = "重新整理跟隨全域",
+        ["Scripts_ResetHour"] = "每日 {0} 重新整理",
+        ["Scripts_ResetTooltip"] = "依本機時間界定此專案的今日狀態和「每天成功一次」週期，補跑也依此設定。",
         ["Scripts_QueueTimeoutNoLimit"] = "不限時",
         ["Scripts_QueueTimeoutMinutes"] = "逾時 {0} 分鐘",
         ["Scripts_QueueTimeoutHours"] = "逾時 {0} 小時",
@@ -572,7 +575,7 @@ internal static partial class Translations
         ["Settings_ScreenshotInterval"] = "截圖間隔",
         ["Settings_StuckThreshold"] = "多久無變化算卡住",
         ["Settings_DailyResetTitle"] = "每日重新整理時間",
-        ["Settings_DailyResetDesc"] = "依本機時間界定「今日」，用於執行報告按日分組及專案清單顯示今日最近一次執行狀態（預設每天 05:00 重新整理）。",
+        ["Settings_DailyResetDesc"] = "依本機時間為執行報告分組，並作為專案的預設重新整理時間。可在專案卡片的「更多」中個別設定。",
         ["Settings_GameGpuTitle"] = "遊戲顯示卡",
         ["Settings_GameGpuDesc"] = "一鍵設定所有已支援遊戲的 Windows 圖形喜好設定（設定 → 系統 → 顯示器 → 顯示卡）。主桌面和子工作階段都生效，無論遊戲由哪個啟動器啟動，下次啟動遊戲時生效。「讓 Windows 決定」會讓每個桌面的遊戲使用驅動該桌面螢幕的顯示卡，避免畫面在顯示卡之間複製。在應用程式啟動和修改此選項時檢查；Windows 已有該遊戲的設定，或當時遊戲正在執行，即可識別。",
         ["Settings_GameGpuUnchanged"] = "不修改",

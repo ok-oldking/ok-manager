@@ -52,7 +52,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private ScriptItemViewModel? _runOnly;
     private DispatcherTimer? _dayRolloverTimer;
     private DispatcherTimer? _autoRunTimer;
-    private DateOnly _lastLogicalDate;
+    private DateTimeOffset _lastDayCheck;
     private bool _allowOnStartAutoRun = true;
     private bool _isAutoRunCheckActive;
     /// <summary>Set while started plans still prepare and cannot take in further ones.</summary>
@@ -503,11 +503,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         SettingsVm.ConfirmGameGpuHandler = (title, message, confirmText) =>
             ShowConfirmHandler?.Invoke(title, message, confirmText) ?? Task.FromResult(true);
         ApplyGameGpuPreference(userChanged: false); // in the background: games whose setting Windows reset, new installs
-        SettingsVm.DailyResetHourChanged += _ =>
-        {
-            _lastLogicalDate = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
-            ReportsVm.Regroup();
-        };
+        SettingsVm.DailyResetHourChanged += _ => ReportsVm.Regroup();
+        ScriptsVm.DailyResetHourChanged += RefreshDailyStatus;
         ReportsVm.CleanupCompleted = async () =>
         {
             var changed = false;
@@ -533,11 +530,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ReportsVm.HistoryUpdated += entries =>
         {
             _history = entries;
-            if (QueueVm.IsQueueRunning) return;
-            var today = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
-            var latestToday = DailyResetSchedule.GetLatestItemPerScriptForDay(entries, today, AppState.DailyResetHour);
-            var latestQueued = DailyResetSchedule.GetQueueProgress(entries, today, AppState);
-            ScriptsVm.ApplyDailyRunStatus(latestToday, latestQueued);
+            RefreshDailyStatus();
         };
 
         QueueVm.RunQueueHandler = () => RunQueueAsync(isAutomatic: false);
@@ -1554,7 +1547,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             async Task RunPlansAsync()
             {
                 var dispatcher = new PlanDispatcher(id => CompletedProjects(
-                    DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour)).Contains(id));
+                    DailyResetSchedule.GetProjectDate(AppState, id, DateTimeOffset.Now)).Contains(id));
                 var active = new List<Task>();
                 using var prepare = new SemaphoreSlim(1, 1);
 
@@ -2478,20 +2471,33 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         CurrentPage = AboutVm;
     }
 
+    private void RefreshDailyStatus()
+    {
+        if (QueueVm.IsQueueRunning) return;
+        var now = DateTimeOffset.Now;
+        ScriptsVm.ApplyDailyRunStatus(
+            DailyResetSchedule.GetLatestItemPerScriptForDay(_history, now, AppState),
+            DailyResetSchedule.GetQueueProgress(_history, now, AppState));
+    }
+
     private void StartDayRolloverMonitor()
     {
-        _lastLogicalDate = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
+        _lastDayCheck = DateTimeOffset.Now;
         _dayRolloverTimer?.Stop();
         _dayRolloverTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _dayRolloverTimer.Tick += (_, _) =>
         {
-            var currentDay = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
-            if (currentDay != _lastLogicalDate)
+            var previous = _lastDayCheck;
+            var now = DateTimeOffset.Now;
+            _lastDayCheck = now;
+            if (DailyResetSchedule.GetLogicalDate(now, AppState.DailyResetHour) !=
+                DailyResetSchedule.GetLogicalDate(previous, AppState.DailyResetHour))
             {
-                _lastLogicalDate = currentDay;
                 _allowOnStartAutoRun = true;
                 ReportsVm.Regroup();
             }
+            else if (ScriptsVm.Scripts.Any(item => !DailyResetSchedule.SameProjectDay(AppState, item.Id, previous, now)))
+                RefreshDailyStatus();
         };
         _dayRolloverTimer.Start();
     }
@@ -2616,10 +2622,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             // Plans that are still starting cannot take in another one yet. Leave it due for the next check.
             if (batch is null || _startingPlans is not null) return;
             var dueText = batch.Label;
-            var day = DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour);
+            var day = DailyResetSchedule.GetLogicalDate(now, AppState.DailyResetHour);
             var known = ScriptsVm.Scripts.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var flows = batch.UsesQueue ? [] : batch.BuildFlows(
-                batch.DoneBy(CompletedProjects, DateTimeOffset.Now, AppState.DailyResetHour), known.Contains);
+                batch.DoneBy(CompletedProjects, now, AppState), known.Contains);
             var empty = batch.UsesQueue ? !ScriptsVm.Scripts.Any(x => x.IsInQueue) : flows.Count == 0;
             var skippedCompleted = empty && !batch.UsesQueue && batch.BuildFlows(_ => false, known.Contains).Count > 0;
             // Only plans can join plans that are already running.

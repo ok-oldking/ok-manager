@@ -169,9 +169,8 @@ public sealed class QueueOutcomeTests : IDisposable
                 ExitCode = result.ExitCode, ReportPath = result.ReportPath, ErrorMessage = result.ErrorMessage }]
         });
         var history = store.Load(now);
-        var day = DailyResetSchedule.GetLogicalDate(now);
-        list.ApplyDailyRunStatus(DailyResetSchedule.GetLatestItemPerScriptForDay(history, day),
-            DailyResetSchedule.GetQueueProgress(history, day, state));
+        list.ApplyDailyRunStatus(DailyResetSchedule.GetLatestItemPerScriptForDay(history, now, state),
+            DailyResetSchedule.GetQueueProgress(history, now, state));
         Assert.Equal(QueueItemStatus.Failed, card.QueueStatus);
         Assert.False(card.IsQueueCompleted);
     }
