@@ -70,7 +70,9 @@ internal static partial class Translations
         ["Scripts_AddCustomItem"] = "Custom script…",
         ["Scripts_GroupQueued"] = "In queue · {0}",
         ["Scripts_GroupNotQueued"] = "Not in queue · {0}",
-        ["Scripts_GroupDragHint"] = "Drag cards to reorder within a group; use a card's switch to move it between groups",
+        ["Scripts_GroupDragHint"] = "Drag cards to reorder or drop them between the queue and not-in-queue sections",
+        ["Scripts_DropToQueueHint"] = "Drop a project card here to add it to the queue",
+        ["Scripts_DropToUnqueuedHint"] = "Drop a project card here to remove it from the queue",
         ["Scripts_QueueToggleName"] = "In queue",
         ["Scripts_CheckAllUpdates"] = "Check All Updates",
         ["Scripts_UpdateAllFmt"] = "Update All ({0})",

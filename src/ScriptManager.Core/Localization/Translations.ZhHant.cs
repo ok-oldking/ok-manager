@@ -70,7 +70,9 @@ internal static partial class Translations
         ["Scripts_AddCustomItem"] = "自訂腳本…",
         ["Scripts_GroupQueued"] = "佇列中 · {0}",
         ["Scripts_GroupNotQueued"] = "未加入佇列 · {0}",
-        ["Scripts_GroupDragHint"] = "拖曳卡片可在同一組內調整順序；用卡片右側的開關在兩組之間移動",
+        ["Scripts_GroupDragHint"] = "拖曳卡片可調整順序，或在「佇列中」與「未加入佇列」之間拖放加入/移出佇列",
+        ["Scripts_DropToQueueHint"] = "將下方專案卡片拖放到此處加入佇列",
+        ["Scripts_DropToUnqueuedHint"] = "將專案卡片拖放到此處移出佇列",
         ["Scripts_QueueToggleName"] = "加入佇列",
         ["Scripts_CheckAllUpdates"] = "檢查全部更新",
         ["Scripts_UpdateAllFmt"] = "全部更新 ({0})",
