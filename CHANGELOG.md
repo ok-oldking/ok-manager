@@ -3,6 +3,10 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.71 (2027-01-02)
+
+- Project cards on the Scripts page can now be dragged directly into or out of the execution queue at the drop position, including into empty groups.
+
 ## v0.1.70 (2027-01-02)
 
 - Added MaaSP for Silver Palace, with installation and automatic updates from MirrorChyan or GitHub, optional Child Session support, and accurate queue result detection. Thanks to @ArsvineZhu (#169).
