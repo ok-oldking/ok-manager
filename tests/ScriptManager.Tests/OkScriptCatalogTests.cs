@@ -84,6 +84,7 @@ public sealed class OkScriptCatalogTests : IDisposable
     [InlineData("ok-duet-night-abyss", new[] { "ok-dna-win32-China-setup.exe", "ok-dna-win32-Global-setup.exe", "ok-dna-win32.zip" }, "ok-dna-win32-China-setup.exe")]
     [InlineData("ok-hbr", new[] { "ok-hbr-win32-release-setup-1.0.3.exe", "SHA256SUMS.txt", "ok-hbr-win32-release-patch-1.0.1-1.0.3.zip", "ok-hbr-win32-release-1.0.3.zip" }, "ok-hbr-win32-release-1.0.3.zip")]
     [InlineData("ok-hbr", new[] { "ok-hbr-win32-release-setup-12.0.0.exe", "ok-hbr-win32-release-12.0.0.zip" }, "ok-hbr-win32-release-12.0.0.zip")]
+    [InlineData("yes-bd2", new[] { "win32_sha256.txt", "yes-bd2-win32-online-setup.exe", "yes-bd2-win32-Full-setup.exe", "yes-bd2-win32.zip" }, "yes-bd2-win32-Full-setup.exe")]
     public void GitHubAssetPattern_SelectsExpectedReleaseAsset(string id, string[] assetNames, string expectedAsset)
     {
         var manifest = LoadCatalog().Single(m => m.Id == id);
@@ -94,6 +95,22 @@ public sealed class OkScriptCatalogTests : IDisposable
 
         Assert.NotNull(selected);
         Assert.Equal(expectedAsset, selected!.Name);
+    }
+
+    [Fact]
+    public void YesBd2_QueueRunsDailiesByTaskNumber_OnTheMainDesktop()
+    {
+        var manifest = LoadCatalog().Single(m => m.Id == "yes-bd2");
+
+        Assert.True(manifest.IsOkScript);
+        Assert.Equal("yes-bd2.exe", manifest.Executable);
+        Assert.Equal(string.Empty, manifest.Arguments);
+        // YES-BD2 reads -t as a number only; a task class name is not accepted.
+        Assert.Equal("-t 1 -e", ManifestService.CreateQueueRunManifest(manifest).Arguments);
+        Assert.False(manifest.SupportsChildSession);
+        Assert.Equal(ExecutionSessionMode.MainDesktop, manifest.DefaultSessionMode);
+        Assert.Equal("utf-8", manifest.OutputEncoding);
+        Assert.True(File.Exists(Path.Combine(RepoRoot, "scripts", manifest.Icon!)));
     }
 
     [Fact]
@@ -109,6 +126,7 @@ public sealed class OkScriptCatalogTests : IDisposable
                 "ok-sp-xicheng-z" => "Windows",
                 "ok-spa" => "Global",
                 "ok-hbr" => "release",
+                "yes-bd2" => "Full",
                 _ => "China"
             };
             var primary = $"{name}-win32-{primaryProfile}";

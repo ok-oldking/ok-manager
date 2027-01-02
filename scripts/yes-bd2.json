@@ -1,0 +1,38 @@
+{
+  "id": "yes-bd2",
+  "name": "YES-BD2（棕色尘埃2自动化）",
+  "description": "棕色尘埃2 PC 版日常、跑图、跑商与钓鱼自动化工具。队列运行「一键完成日常」，目前只支持在主桌面运行。",
+  "nameI18n": {
+    "en": "YES-BD2 (Brown Dust 2)",
+    "zh-Hant": "YES-BD2（棕色塵埃2自動化）"
+  },
+  "descriptionI18n": {
+    "en": "Brown Dust 2 PC automation for daily tasks, map runs, trading and fishing. The queue runs its one-click dailies. Main desktop only for now.",
+    "zh-Hant": "棕色塵埃2 PC 版日常、跑圖、跑商與釣魚自動化工具。佇列執行「一鍵完成日常」，目前只支援在主桌面執行。"
+  },
+  "category": "游戏自动化",
+  "icon": "icons/yes-bd2.png",
+  "homepageUrl": "https://github.com/nobell001/YES-BD2",
+  "sources": [
+    {
+      "type": "GitHubRelease",
+      "repo": "nobell001/YES-BD2",
+      "assetPattern": "yes-bd2-win32-Full-setup*-http-update.exe|yes-bd2-win32-Full-setup*.exe",
+      "includePrereleases": false,
+      "installerType": "Nsis"
+    }
+  ],
+  "installDirectory": "installed/yes-bd2",
+  "executable": "yes-bd2.exe",
+  "arguments": "",
+  "queueArguments": "-t 1 -e",
+  "workingDirectory": "",
+  "outputEncoding": "utf-8",
+  "isOkScript": true,
+  "gameWindow": {
+    "process": "BrownDust II.exe"
+  },
+  "requiresAdmin": true,
+  "supportsChildSession": false,
+  "defaultSessionMode": "MainDesktop"
+}
