@@ -13,7 +13,7 @@
 
 ## 哪些项目可以在子会话中运行
 
-除 M9A、MaaFgo、MRA、NKAS、ALAS 与 BAAH 外，其余项目都支持。
+除 M9A、MaaFgo、MRA、NKAS、ALAS、BAAH 与 YES-BD2 外，其余项目都支持。
 
 - MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
 - MAA 运行明日方舟 PC 端时，OK-Manager 会自动找到鹰角启动器安装的 Arknights.exe 并填入 MAA「启动设置」，由 MAA 打开游戏；找不到时请在 MAA 中手动选择。

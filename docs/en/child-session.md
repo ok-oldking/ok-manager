@@ -13,7 +13,7 @@ It is a second Remote Desktop session on this PC, signed in with your current Wi
 
 ## Which projects can run in a child session
 
-Every project except M9A, MaaFgo, MRA, NKAS, ALAS and BAAH.
+Every project except M9A, MaaFgo, MRA, NKAS, ALAS, BAAH and YES-BD2.
 
 - For MAA, MAA_Punish and Maa_bbb, the child session runs their PC clients.
 - When MAA runs the Arknights PC client, OK-Manager finds Arknights.exe installed by the Hypergryph Launcher and fills it into MAA's startup settings, so MAA opens the game. If it is not found, select it in MAA.

@@ -47,9 +47,9 @@
 | <img src="scripts/icons/maa-auto-naruto.png" width="40" alt=""> | 火影忍者手游 | [MaaAutoNaruto](https://github.com/duorua/narutomobile) | <img src="scripts/icons/ok-sp.png" width="40" alt=""> | 白银之城 | [ok-sp（Els00Qan）](https://github.com/Els00Qan/ok-sp) |
 | <img src="scripts/icons/ok-sp-xicheng-z.png" width="40" alt=""> | 白银之城 | [ok-sp（Xicheng-Z）](https://github.com/Xicheng-Z/ok-sp) | <img src="scripts/icons/ok-spa.png" width="40" alt=""> | 白银之城 | [ok-spa（yiboTvT）](https://github.com/yiboTvT/ok-spa) |
 | <img src="scripts/icons/maasp.png" width="40" alt=""> | 白银之城 | [MaaSP](https://maasp.arsvine.com/) | <img src="scripts/icons/ok-hbr.png" width="40" alt=""> | 炽焰天穹 | [OK-HBR](https://github.com/HSLix/ok-hbr) |
-| ➕ | 任意游戏 | [自定义脚本](docs/getting-started.md#添加自定义脚本) | | | |
+| <img src="scripts/icons/yes-bd2.png" width="40" alt=""> | 棕色尘埃2 | [YES-BD2](https://github.com/nobell001/YES-BD2) | ➕ | 任意游戏 | [自定义脚本](docs/getting-started.md#添加自定义脚本) |
 
-除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS、AzurPilot 与 BAAH 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
+除 M9A、MaaFgo、MRA、MaaAutoNaruto、NKAS、ALAS、AzurPilot、BAAH 与 YES-BD2 外，其余项目都支持在[子会话](docs/child-session.md)中运行；MAA、MAA_Punish 与 Maa_bbb 在子会话中运行的是对应的 PC 端。
 
 列表里没有你的脚本？可以[添加自定义脚本](#添加自定义脚本)。
 
