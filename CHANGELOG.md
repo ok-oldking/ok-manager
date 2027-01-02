@@ -3,6 +3,12 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.70 (2027-01-02)
+
+- Added MaaSP for Silver Palace, with installation and automatic updates from MirrorChyan or GitHub, optional Child Session support, and accurate queue result detection. Thanks to @ArsvineZhu (#169).
+- Each project can now override the global daily reset hour under **More** on its project card. The per-project reset time is used consistently for daily status, "succeed once per day" deduplication, and missed-plan catch-up.
+- Fixed the scrollbar on the Reports page overlapping daily group statistics and card borders.
+
 ## v0.1.69 (2027-01-01)
 
 - Select one MuMu instance for the built-in March 7th Assistant. In the assistant, set `control_backend: adb` and enter the instance's ADB address in `adb_serial`. OK-Manager starts the instance and runs the task on the main desktop only if the live address matches. It leaves your configuration unchanged (#92).
